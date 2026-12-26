@@ -19,6 +19,7 @@ import {
   documentId,
   getDocFromCache,
   getDocFromServer,
+  getDocs,
   getDocsFromCache,
   getDocsFromServer,
   initializeFirestore,
@@ -64,6 +65,15 @@ const decode: { [K in keyof Documents]: (id: string, data: DocumentData) => Docu
 const toCustom = (id: string, data: DocumentData) =>
   ({ ...data, id, createdAt: millis(data.createdAt) }) as CustomQuestion;
 
+/** The most document IDs Firestore accepts in one query. */
+const MAX_IDS = 30;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size),
+  );
+}
+
 export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boolean): Backend {
   const app = initializeApp(config);
   const auth = initializeAuth(app, {
@@ -83,6 +93,7 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
 
   const days = collection(db, 'days');
   const customs = collection(db, 'customQuestions');
+  const statuses = collection(db, 'status');
 
   /** Has to finish before anything else touches the database. */
   const ready = (async () => {
@@ -137,6 +148,16 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
     const settled = addDays(yesterday, -1);
     const start = known && known.from < from ? known.from : from;
     if (start <= settled) writeNotes({ ...readNotes(), uid, days: { from: start, to: settled } });
+  }
+
+  /** Runs something that improves on the cache, and carries on without it if offline. */
+  async function ifOnline(action: () => Promise<unknown>) {
+    try {
+      requireConnection();
+      await action();
+    } catch (error) {
+      if (!isOffline(error)) throw error;
+    }
   }
 
   return {
@@ -291,6 +312,74 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
         await transaction.get(ref);
         transaction.set(ref, { date, uid, state: 'skipped' });
       });
+    },
+
+    async saveReaction(date, uid, change) {
+      requireConnection();
+      const ref = doc(db, 'reactions', answerId(date, uid));
+      await runTransaction(db, async (transaction) => {
+        const existing = (await transaction.get(ref)).data() as Reaction | undefined;
+        const { emoji, comment, judgement } = { ...existing, ...change };
+        transaction.set(ref, {
+          date,
+          uid,
+          ...(emoji && { emoji }),
+          ...(comment && { comment }),
+          ...(judgement && { judgement }),
+          updatedAt: serverTimestamp(),
+        });
+      });
+    },
+
+    async setStar(uid, date, starred) {
+      requireConnection();
+      const ref = doc(db, 'stars', uid, 'items', date);
+      await runTransaction(db, async (transaction) => {
+        const existing = await transaction.get(ref);
+        if (!starred) transaction.delete(ref);
+        else if (!existing.exists()) transaction.set(ref, { date, createdAt: serverTimestamp() });
+      });
+    },
+
+    async loadDays(from, to) {
+      const today = londonDate();
+      await ifOnline(() =>
+        Promise.all([
+          syncDays(from),
+          to >= today &&
+            getDocFromCache(doc(days, today)).catch(() => getDocFromServer(doc(days, today))),
+        ]),
+      );
+      const found = await getDocsFromCache(
+        query(days, where(documentId(), '>=', from), where(documentId(), '<=', to)),
+      );
+      return found.docs.map((d) => toDay(d.id, d.data()));
+    },
+
+    async loadStatuses(dates, uids) {
+      const [first, last] = [dates[0], dates.at(-1)];
+      if (!first || !last) return [];
+      const known = new Map<string, Status>();
+      const add = (docs: { id: string; data: () => DocumentData }[]) =>
+        docs.forEach((d) => known.set(d.id, d.data() as Status));
+
+      add((await getDocsFromCache(query(statuses, where('date', '>=', first), where('date', '<=', last)))).docs);
+      // An answer cannot be taken back, so "answered" never needs checking again.
+      const unsure = dates
+        .flatMap((date) => uids.map((uid) => answerId(date, uid)))
+        .filter((id) => known.get(id)?.state !== 'answered');
+      await ifOnline(() =>
+        Promise.all(
+          chunk(unsure, MAX_IDS).map(async (ids) =>
+            add((await getDocsFromServer(query(statuses, where(documentId(), 'in', ids)))).docs),
+          ),
+        ),
+      );
+      return [...known.values()];
+    },
+
+    async loadStars(uid) {
+      return (await getDocs(collection(db, 'stars', uid, 'items'))).docs.map((d) => d.id);
     },
   };
 }

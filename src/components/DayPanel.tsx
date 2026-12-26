@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useDay } from '../data/hooks.ts';
+import { useDay, useStars } from '../data/hooks.ts';
 import { useSession } from '../data/session.ts';
 import { teaseMessage, waitingMessage } from '../lib/messages.ts';
 import { fillPartner } from '../lib/questions.ts';
 import { readLocal, writeLocal } from '../lib/storage.ts';
 import { AnswerForm } from './AnswerForm.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
+import { Judge, Reactions, StarButton } from './Reactions.tsx';
 import { AnswerText, Reveal } from './Reveal.tsx';
 import { Button, ErrorNotice, FocusHeading, Loading, Notice, Panel } from './ui.tsx';
 
@@ -14,6 +15,7 @@ export function DayPanel({ date, live }: { date: string; live: boolean }) {
   const { backend, me, partnerName } = useSession();
   const view = useDay(date, live);
   const { day, mine, theirs, myStatus, theirStatus, refresh } = view;
+  const stars = useStars();
   const [editing, setEditing] = useState(false);
   const [reopened, setReopened] = useState(false);
   /** True once this person has done something here, after which focus follows the result. */
@@ -26,6 +28,9 @@ export function DayPanel({ date, live }: { date: string; live: boolean }) {
     if (revealed && live) writeLocal('seen', date);
   }, [revealed, live, date]);
 
+  if (day === null) {
+    return <Notice>There was no question this day, because neither of you opened the app.</Notice>;
+  }
   if (!day || mine === undefined || theirStatus === undefined) {
     if (view.error) {
       return (
@@ -55,6 +60,10 @@ export function DayPanel({ date, live }: { date: string; live: boolean }) {
   const theyAnswered = theirStatus?.state === 'answered';
   const theySkipped = theirStatus?.state === 'skipped';
   const skipped = !mine && myStatus?.state === 'skipped' && !reopened;
+
+  function reacted() {
+    if (!live) refresh();
+  }
 
   function done() {
     setEditing(false);
@@ -157,7 +166,19 @@ export function DayPanel({ date, live }: { date: string; live: boolean }) {
             myReaction={view.myReaction}
             theirReaction={view.theirReaction}
             flip={!seen || acted}
+            judge={
+              day.type === 'text' && theirs.guess !== undefined ? (
+                <Judge date={date} current={view.myReaction} onSaved={reacted} />
+              ) : undefined
+            }
           />
+          <Reactions
+            date={date}
+            current={view.myReaction}
+            theirs={view.theirReaction}
+            onSaved={reacted}
+          />
+          <StarButton date={date} stars={stars} />
         </>
       )}
     </>

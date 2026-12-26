@@ -2,7 +2,7 @@ import type { Backend, Documents } from '../src/data/backend.ts';
 import { QUESTIONS } from '../src/generated/questions.ts';
 import { answerId } from '../src/lib/answers.ts';
 import { chooseQuestion } from '../src/lib/select.ts';
-import type { AnswerValue, Couple, Day } from '../src/lib/types.ts';
+import type { AnswerValue, Couple, Day, ReactionChange, Status } from '../src/lib/types.ts';
 
 export const A = 'uidA';
 export const B = 'uidB';
@@ -74,6 +74,16 @@ export class World {
     });
   }
 
+  react(date: string, uid: string, change: ReactionChange) {
+    const id = answerId(date, uid);
+    this.set('reactions', id, { ...this.get('reactions', id), ...change, date, uid });
+  }
+
+  /** All the documents in a collection. */
+  all<T>(collection: string): T[] {
+    return [...this.data].filter(([key]) => key.startsWith(`${collection}/`)).map(([, v]) => v as T);
+  }
+
   skip(date: string, uid: string) {
     this.set('status', answerId(date, uid), { date, uid, state: 'skipped' });
   }
@@ -140,5 +150,21 @@ export function fakeBackend(world: World, uid: string | null): Backend {
       }),
     submitAnswer: (date, who, answer, guess) => save(() => world.answer(date, who, answer, guess)),
     skipDay: (date, who) => save(() => world.skip(date, who)),
+    saveReaction: (date, who, change) => save(() => world.react(date, who, change)),
+    setStar: (who, date, starred) =>
+      save(() => {
+        if (starred) world.data.set(`stars/${who}/${date}`, date);
+        else world.data.delete(`stars/${who}/${date}`);
+      }),
+    loadDays: (from, to) =>
+      Promise.resolve(
+        world
+          .all<Day>('days')
+          .filter((d) => d.date >= from && d.date <= to)
+          .sort((x, y) => (x.date < y.date ? -1 : 1)),
+      ),
+    loadStatuses: (dates) =>
+      Promise.resolve(world.all<Status>('status').filter((s) => dates.includes(s.date))),
+    loadStars: (who) => Promise.resolve(world.all<string>(`stars/${who}`)),
   };
 }

@@ -11,6 +11,8 @@ export interface Session {
   partner: string;
   partnerName: string;
   email: string;
+  /** What pages want to find as they left it. Lasts until the app is closed. */
+  memory: Map<string, unknown>;
 }
 
 export const SessionContext = createContext<Session | null>(null);

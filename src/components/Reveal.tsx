@@ -27,14 +27,27 @@ export function AnswerText({ day, answer }: { day: Day; answer: Answer }) {
   );
 }
 
-function Guess({ intro, day, guess, verdict }: { intro: string; day: Day; guess: Answer; verdict: string }) {
+function Guess({
+  intro,
+  day,
+  guess,
+  verdict,
+  children,
+}: {
+  intro: string;
+  day: Day;
+  guess: Answer;
+  verdict?: string;
+  children?: ReactNode;
+}) {
   const { couple } = useSession();
   if (guess.guess === undefined) return null;
   return (
     <div className="mt-4 border-t border-hairline pt-3">
       <p className="text-sm text-muted">{intro}</p>
       <p className="whitespace-pre-wrap wrap-anywhere">{displayAnswer(day.type, guess.guess, couple)}</p>
-      <p className="mt-1 font-semibold text-accent">{verdict}</p>
+      {verdict && <p className="mt-1 font-semibold text-accent">{verdict}</p>}
+      {children}
     </div>
   );
 }
@@ -47,6 +60,7 @@ export function Reveal({
   myReaction,
   theirReaction,
   flip,
+  judge,
 }: {
   day: Day;
   mine: Answer;
@@ -55,6 +69,8 @@ export function Reveal({
   theirReaction?: Reaction | null;
   /** Turn the partner's card over, rather than showing it face up from the start. */
   flip: boolean;
+  /** Buttons for judging the partner's guess, if it was in words. */
+  judge?: ReactNode;
 }) {
   const { couple, me, partnerName } = useSession();
   const match = isMatch(day.type, mine.answer, theirs.answer);
@@ -101,8 +117,10 @@ export function Reveal({
           intro={`${partnerName} guessed`}
           day={day}
           guess={theirs}
-          verdict={theirResult ? label(theirResult) : 'Not judged yet'}
-        />
+          verdict={!judge && theirResult ? label(theirResult) : undefined}
+        >
+          {judge}
+        </Guess>
       </AnswerCard>
     </div>
   );

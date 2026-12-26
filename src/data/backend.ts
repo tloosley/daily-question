@@ -1,4 +1,4 @@
-import type { Answer, AnswerValue, Couple, Day, Reaction, Status } from '../lib/types.ts';
+import type { Answer, AnswerValue, Couple, Day, Reaction, ReactionChange, Status } from '../lib/types.ts';
 
 export interface Account {
   uid: string;
@@ -48,4 +48,17 @@ export interface Backend {
   // Each of these needs a connection, and fails rather than waiting for one.
   submitAnswer(date: string, uid: string, answer: AnswerValue, guess?: AnswerValue): Promise<void>;
   skipDay(date: string, uid: string): Promise<void>;
+  /** Changes part of this person's reaction to a day, leaving the rest as it is. */
+  saveReaction(date: string, uid: string, change: ReactionChange): Promise<void>;
+  setStar(uid: string, date: string, starred: boolean): Promise<void>;
+
+  // These read as little as they can: whatever cannot have changed comes from this device. Offline,
+  // they return whatever is on this device.
+
+  /** Every question between two dates, oldest first. */
+  loadDays(from: string, to: string): Promise<Day[]>;
+  /** Who answered or skipped on each of these dates, which must be in order. */
+  loadStatuses(dates: string[], uids: string[]): Promise<Status[]>;
+  /** The dates this person has starred. */
+  loadStars(uid: string): Promise<string[]>;
 }

@@ -55,6 +55,9 @@ export interface Reaction {
   judgement?: Judgement;
 }
 
+/** What to change in a reaction. A field set to undefined is removed. */
+export type ReactionChange = Partial<Pick<Reaction, 'emoji' | 'comment' | 'judgement'>>;
+
 export interface CustomQuestion {
   id: string;
   authorUid: string;

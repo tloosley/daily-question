@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { PlainPage } from './components/Page.tsx';
 import { Shell } from './components/Shell.tsx';
@@ -7,6 +7,8 @@ import type { Account, Backend } from './data/backend.ts';
 import { SessionContext, type Session } from './data/session.ts';
 import { SetupError } from './lib/couple.ts';
 import type { Couple } from './lib/types.ts';
+import { History } from './screens/History.tsx';
+import { PastDay } from './screens/PastDay.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Setup } from './screens/Setup.tsx';
 import { SignIn } from './screens/SignIn.tsx';
@@ -82,22 +84,33 @@ function Member({ backend, account }: { backend: Backend; account: Account }) {
     );
   }
 
-  const [a, b] = couple.members;
-  const partner = account.uid === a ? b : a;
-  const session: Session = {
-    backend,
-    couple,
-    me: account.uid,
-    partner,
-    partnerName: couple.names[partner]!,
-    email: account.email,
-  };
+  return <Rooms backend={backend} account={account} couple={couple} />;
+}
+
+/** The app itself, for one of the two members. */
+function Rooms({ backend, account, couple }: { backend: Backend; account: Account; couple: Couple }) {
+  const [memory] = useState(() => new Map<string, unknown>());
+  const session = useMemo<Session>(() => {
+    const [a, b] = couple.members;
+    const partner = account.uid === a ? b : a;
+    return {
+      backend,
+      couple,
+      me: account.uid,
+      partner,
+      partnerName: couple.names[partner]!,
+      email: account.email,
+      memory,
+    };
+  }, [backend, account, couple, memory]);
   return (
     <SessionContext value={session}>
       <HashRouter>
         <Routes>
           <Route element={<Shell />}>
             <Route index element={<Today />} />
+            <Route path="history" element={<History />} />
+            <Route path="day/:date" element={<PastDay />} />
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

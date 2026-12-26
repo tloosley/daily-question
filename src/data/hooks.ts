@@ -6,6 +6,20 @@ import type { Answer, Day, Reaction, Status } from '../lib/types.ts';
 import type { Documents } from './backend.ts';
 import { useSession } from './session.ts';
 
+/** State that survives moving to another page and back. */
+export function useRemembered<T>(key: string, initial: T): [T, (next: T) => void] {
+  const { memory } = useSession();
+  const [value, setValue] = useState<T>(() => (memory.has(key) ? (memory.get(key) as T) : initial));
+  const update = useCallback(
+    (next: T) => {
+      memory.set(key, next);
+      setValue(next);
+    },
+    [memory, key],
+  );
+  return [value, update];
+}
+
 function onReturn(callback: () => void) {
   document.addEventListener('visibilitychange', callback);
   window.addEventListener('focus', callback);
@@ -47,11 +61,11 @@ interface Loaded<T> {
 }
 
 /** Reads one document. Pass null as the ID to wait. */
-function useDocument<K extends keyof Documents>(
+export function useDocument<K extends keyof Documents>(
   collection: K,
   id: string | null,
   live: boolean,
-  version: number,
+  version = 0,
 ): Loaded<Documents[K]> {
   const { backend } = useSession();
   const [state, setState] = useState<Loaded<Documents[K]>>({});
@@ -171,4 +185,32 @@ export function useSave() {
     }
   }, []);
   return { busy, error, save };
+}
+
+/** The days this person has starred. Nobody else can see them. */
+export function useStars() {
+  const { backend, me } = useSession();
+  const [dates, setDates] = useRemembered<string[] | null>('stars', null);
+  const known = dates !== null;
+  useEffect(() => {
+    if (known) return;
+    let active = true;
+    backend.loadStars(me).then(
+      (loaded) => active && setDates(loaded),
+      () => undefined, // Stars are a nicety. The page works without them.
+    );
+    return () => {
+      active = false;
+    };
+  }, [backend, me, known, setDates]);
+
+  const setStar = useCallback(
+    async (date: string, starred: boolean) => {
+      await backend.setStar(me, date, starred);
+      const others = (dates ?? []).filter((d) => d !== date);
+      setDates(starred ? [...others, date] : others);
+    },
+    [backend, me, dates, setDates],
+  );
+  return { dates, setStar };
 }
