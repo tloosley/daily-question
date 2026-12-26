@@ -54,6 +54,8 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-daily-question \"vitest run --config vitest.rules.config.ts\"",
     "build": "npm run questions && vite build",
     "preview": "vite preview",
-    "check": "scripts/check.sh"
+    "check": "scripts/check.sh",
+    "dev:emulators": "npm run questions && VITE_EMULATORS=yes vite",
+    "seed": "node scripts/seed-emulators.ts"
   }
 }

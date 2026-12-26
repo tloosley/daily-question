@@ -1,0 +1,144 @@
+import type { Backend, Documents } from '../src/data/backend.ts';
+import { QUESTIONS } from '../src/generated/questions.ts';
+import { answerId } from '../src/lib/answers.ts';
+import { chooseQuestion } from '../src/lib/select.ts';
+import type { AnswerValue, Couple, Day } from '../src/lib/types.ts';
+
+export const A = 'uidA';
+export const B = 'uidB';
+export const STRANGER = 'uidX';
+export const START = '2026-01-05';
+
+export const couple: Couple = {
+  members: [A, B],
+  names: { [A]: 'Alex', [B]: 'Sam' },
+  startDate: START,
+  anniversary: '09-12',
+  birthdays: { [A]: '04-03', [B]: '11-20' },
+};
+
+const refused = () => Object.assign(new Error('refused'), { code: 'permission-denied' });
+const unavailable = () => Object.assign(new Error('offline'), { code: 'unavailable' });
+
+/** A database in memory, which keeps the same promise about answers as firestore.rules. */
+export class World {
+  readonly data = new Map<string, unknown>();
+  /** Every document that was asked for, as `uid collection/id`. */
+  readonly reads: string[] = [];
+  private readonly listeners = new Set<() => void>();
+  /** Makes the next save fail with this. */
+  failNext: Error | null = null;
+
+  get<K extends keyof Documents>(collection: K, id: string): Documents[K] | null {
+    return (this.data.get(`${collection}/${id}`) as Documents[K] | undefined) ?? null;
+  }
+
+  set<K extends keyof Documents>(collection: K, id: string, value: Documents[K]) {
+    this.data.set(`${collection}/${id}`, value);
+    for (const listener of [...this.listeners]) listener();
+  }
+
+  listen(listener: () => void) {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  partnerOf = (uid: string) => (uid === A ? B : A);
+
+  addDay(date: string, day: Partial<Day> = {}) {
+    this.set('days', date, {
+      date,
+      questionId: 'FAV-06',
+      text: 'What is your favourite smell?',
+      type: 'text',
+      options: null,
+      category: 'FAV',
+      depth: 1,
+      ...day,
+    });
+  }
+
+  answer(date: string, uid: string, answer: AnswerValue, guess?: AnswerValue) {
+    const id = answerId(date, uid);
+    const existing = this.get('answers', id);
+    if (existing && this.get('answers', answerId(date, this.partnerOf(uid)))) throw refused();
+    const now = Date.now();
+    this.set('status', id, { date, uid, state: 'answered' });
+    this.set('answers', id, {
+      date,
+      uid,
+      answer,
+      ...(guess === undefined ? {} : { guess }),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    });
+  }
+
+  skip(date: string, uid: string) {
+    this.set('status', answerId(date, uid), { date, uid, state: 'skipped' });
+  }
+}
+
+/** The app's view of a World, signed in as one person. */
+export function fakeBackend(world: World, uid: string | null): Backend {
+  const member = uid === A || uid === B;
+  const mayRead = (collection: string, id: string) =>
+    collection !== 'answers' ||
+    id.endsWith(`_${uid}`) ||
+    world.get('answers', answerId(id.slice(0, 10), uid ?? '')) !== null;
+
+  // Saves take a moment, as real ones do.
+  const save = async (action: () => void) => {
+    await Promise.resolve();
+    if (!navigator.onLine) throw unavailable();
+    if (world.failNext) {
+      const error = world.failNext;
+      world.failNext = null;
+      throw error;
+    }
+    action();
+  };
+
+  return {
+    onAccount(callback) {
+      callback(uid === null ? null : { uid, email: `${uid}@example.com` });
+      return () => undefined;
+    },
+    signIn: () => Promise.reject(Object.assign(new Error(), { code: 'auth/invalid-credential' })),
+    sendPasswordReset: () => Promise.resolve(),
+    signOut: () => Promise.resolve(),
+    cachedCouple: () => Promise.resolve(null),
+    loadCouple: () => Promise.resolve(member ? couple : null),
+
+    observe(collection, id, live, onValue, onError) {
+      world.reads.push(`${uid} ${collection}/${id}`);
+      let last: unknown;
+      const send = () => {
+        if (!mayRead(collection, id)) {
+          onError(refused());
+          return;
+        }
+        const value = world.get(collection, id);
+        if (value === last) return;
+        last = value;
+        onValue(value);
+      };
+      let active = true;
+      void Promise.resolve().then(() => active && send());
+      const stop = live ? world.listen(() => active && send()) : () => undefined;
+      return () => {
+        active = false;
+        stop();
+      };
+    },
+
+    createDay: (date) =>
+      save(() => {
+        if (world.get('days', date)) return;
+        const choice = chooseQuestion({ date, couple, history: [], customs: [], bank: QUESTIONS });
+        world.set('days', date, { date, ...choice });
+      }),
+    submitAnswer: (date, who, answer, guess) => save(() => world.answer(date, who, answer, guess)),
+    skipDay: (date, who) => save(() => world.skip(date, who)),
+  };
+}

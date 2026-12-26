@@ -4,7 +4,7 @@ import { CUSTOM } from './select.ts';
 const EMOJI: Record<string, string> = {
   FAV: '⭐',
   KID: '🪁',
-  PPL: '👪',
+  PPL: '🥳',
   US: '📸',
   LOVE: '💘',
   TALK: '💬',
