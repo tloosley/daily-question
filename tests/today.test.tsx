@@ -1,6 +1,9 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { A, B, STRANGER, World } from './fake-backend.ts';
+import { parseCouple } from '../src/lib/couple.ts';
+import { readMe } from '../src/lib/storage.ts';
+import { A, B, couple, World } from './fake-backend.ts';
 import { open, setOnline, TODAY } from './helpers.tsx';
 
 const pick = { type: 'pick', options: ['Dogs', 'Cats'], text: 'Final answer?' } as const;
@@ -11,27 +14,95 @@ beforeEach(() => {
 });
 
 describe('getting in', () => {
-  it('asks for an email and password, and explains a wrong one', async () => {
+  it('asks for a username, ignoring capitals and spaces, and remembers it', async () => {
     const { user } = await open(world, null);
-    await user.type(screen.getByLabelText('Email'), 'someone@example.com');
-    await user.type(screen.getByLabelText('Password'), 'wrong');
+    await user.type(await screen.findByLabelText('Username'), ' SAM ');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('do not match');
-    expect(screen.getByLabelText('Email')).toHaveValue('someone@example.com');
+    expect(await screen.findByText('Alex has not answered yet')).toBeInTheDocument();
+    expect(readMe()).toBe(B);
   });
 
-  it('sends a password reset without saying whether the account exists', async () => {
+  it('explains a username that is not one of the two', async () => {
     const { user } = await open(world, null);
-    await user.click(screen.getByRole('button', { name: 'Forgot password' }));
-    await user.type(screen.getByLabelText('Email'), 'someone@example.com');
-    await user.click(screen.getByRole('button', { name: 'Send the link' }));
-    expect(await screen.findByText(/If that address has an account/)).toBeInTheDocument();
+    await user.type(await screen.findByLabelText('Username'), 'Samm');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('not one of the two usernames');
+    expect(world.reads).toEqual([]);
+    await user.type(screen.getByLabelText('Username'), '{Backspace}{Enter}');
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument();
   });
 
-  it('turns strangers away', async () => {
-    await open(world, STRANGER);
-    expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument();
-    expect(world.reads).toEqual([]);
+  it('says to publish the rules if Firebase refuses, and can try again', async () => {
+    world.failOpening = Object.assign(new Error(), { code: 'permission-denied' });
+    const { user } = await open(world, A);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Publish the rules');
+    world.failOpening = null;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument();
+  });
+});
+
+describe('the first time', () => {
+  const fill = async (user: UserEvent, theirName = 'Robin') => {
+    await user.type(await screen.findByLabelText('Your username'), ' Charlie ');
+    await user.type(screen.getByLabelText('Your partner’s username'), theirName);
+    const dates = [
+      ['Your birthday', '29', 'February'],
+      ['Your partner’s birthday', '31', 'December'],
+      ['Your anniversary', '1', 'June'],
+    ] as const;
+    for (const [name, day, month] of dates) {
+      const group = within(screen.getByRole('group', { name }));
+      await user.selectOptions(group.getByLabelText('Day'), day);
+      await user.selectOptions(group.getByLabelText('Month'), month);
+    }
+  };
+  const start = (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Start' }));
+
+  beforeEach(() => {
+    world.couple = null;
+  });
+
+  it('asks who both people are, then opens as the first of them', async () => {
+    const { user } = await open(world, null);
+    await fill(user);
+    await start(user);
+    expect(await screen.findByText('Robin has not answered yet')).toBeInTheDocument();
+    expect(world.couple).toEqual({
+      members: [A, B],
+      names: { [A]: 'Charlie', [B]: 'Robin' },
+      startDate: TODAY,
+      anniversary: '06-01',
+      birthdays: { [A]: '02-29', [B]: '12-31' },
+    });
+    expect(parseCouple(world.couple)).toEqual(world.couple);
+    expect(readMe()).toBe(A);
+  });
+
+  it('points out what is missing or impossible', async () => {
+    const { user } = await open(world, null);
+    await screen.findByLabelText('Your username');
+    await start(user);
+    expect(screen.getByRole('alert')).toHaveTextContent('both usernames');
+    await fill(user, 'charlie');
+    await start(user);
+    expect(screen.getByRole('alert')).toHaveTextContent('have to be different');
+    await user.type(screen.getByLabelText('Your partner’s username'), 'x');
+    const anniversary = within(screen.getByRole('group', { name: 'Your anniversary' }));
+    await user.selectOptions(anniversary.getByLabelText('Day'), '31');
+    await start(user);
+    expect(screen.getByRole('alert')).toHaveTextContent('check that they exist');
+    expect(world.couple).toBeNull();
+  });
+
+  it('asks who this is if the partner finished first', async () => {
+    const { user } = await open(world, null);
+    await fill(user);
+    world.couple = couple;
+    await start(user);
+    expect(await screen.findByLabelText('Username')).toBeInTheDocument();
+    expect(world.couple).toBe(couple);
+    expect(readMe()).toBeNull();
   });
 });
 
@@ -132,7 +203,7 @@ describe('skipping', () => {
 });
 
 describe('kinds of question', () => {
-  it('"who" stores a UID, so that "me" means the same person to both', async () => {
+  it('"who" stores a person, so that "me" means the same person to both', async () => {
     world.addDay(TODAY, { type: 'who', text: 'Who is messier?' });
     world.answer(TODAY, B, B, A);
     const { user } = await open(world, A);

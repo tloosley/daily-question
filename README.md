@@ -1,8 +1,10 @@
 # daily-question
 
-A private app for two people. Each day you both get the same question, and neither of you can see the other's answer until you have given your own. It installs on iPhone and Android like an ordinary app.
+An app for two people. Each day you both get the same question, and the app keeps the other person's answer hidden until you have given your own. It installs on iPhone and Android like an ordinary app.
 
-It costs nothing to run. **GitHub Pages** hosts the app, and **Firebase** handles signing in and stores the answers. You do not need Firebase Hosting, and you never need to enter a payment card.
+It costs nothing to run. **GitHub Pages** hosts the app, and **Firebase** stores the answers. You do not need Firebase Hosting, and you never need to enter a payment card.
+
+There are no passwords. You each sign in with a username, and **anyone who finds the app's address could read or change what is in it**. See [What is private, and what is not](#what-is-private-and-what-is-not).
 
 - [Setting it up](#setting-it-up)
 - [Installing it on your phones](#installing-it-on-your-phones)
@@ -14,9 +16,9 @@ It costs nothing to run. **GitHub Pages** hosts the app, and **Firebase** handle
 
 ## Setting it up
 
-Allow about 30 minutes. One person does this, on a computer. Google rearranges the Firebase console now and then, so if a menu is not where these steps say, use the search box at the top of the console.
+Allow about 15 minutes. One person does this, on a computer. Google rearranges the Firebase console now and then, so if a menu is not where these steps say, use the search box at the top of the console.
 
-**Do not put your names, email addresses, birthdays or passwords in any file in this repository.** It is public. They all go into Firebase instead.
+**Do not put your names, birthdays or answers in any file in this repository.** It is public. The app asks for them in step 5 and keeps them in Firebase.
 
 ### 1. Create the Firebase project
 
@@ -25,94 +27,37 @@ Allow about 30 minutes. One person does this, on a computer. Google rearranges t
 3. If it offers Google Analytics or Gemini, turn them off. The app uses neither.
 4. Wait for it to finish, then click **Continue**.
 
-New projects start on the free **Spark** plan. Stay on it.
+New projects start on the free **Spark** plan. Stay on it. If you have already turned on Hosting or Authentication, leave them. They do no harm, and the app does not use them.
 
-### 2. Turn on email and password sign-in
+### 2. Create the database and publish the rules
 
-1. In the left-hand menu, open **Security → Authentication**, and click **Get started** if you see it.
-2. On the **Sign-in method** tab, choose **Email/Password**.
-3. Turn on the first switch, **Email/Password**. Leave **Email link** off. Click **Save**.
+1. In the left-hand menu, open **Databases & Storage → Firestore**.
+2. If there is no database yet, click **Create database** (or **Add database**):
+   - Choose **Standard edition**.
+   - Leave the database ID as **`(default)`**. The app looks for that name, and only that database is free.
+   - Choose a location near you, such as **`europe-west2 (London)`**. This cannot be changed later, but any location works.
+   - Choose **Production mode**.
+3. Open the database's **Rules** tab.
+4. Delete everything in the editor. Open [`firestore.rules`](firestore.rules) in this repository, copy all of it, and paste it in.
+5. Click **Publish**.
 
-### 3. Add the two of you
+Do not skip the rules, whichever mode you chose. With Firebase's own rules the app is either refused straight away (production mode) or stops working after 30 days (test mode). If `firestore.rules` ever changes, paste and publish it again. GitHub does not do this for you.
 
-1. Still in Authentication, open the **Users** tab and click **Add user**.
-2. Enter the first person's real email address and a temporary password. It has to be real, because password resets are sent there.
-3. Do the same for the second person.
-4. Each row now shows a **User UID**, a long string of letters and numbers. Copy both somewhere, and note whose is whose. You need them in step 6.
-
-### 4. Turn off sign-up
-
-1. Still in Authentication, open the **Settings** tab and find **User actions**.
-2. Untick **Enable create (sign-up)**, and click **Save**.
-
-If you cannot find this, carry on. A stranger who managed to create an account would still see only "No access", because the rules in step 5 allow in only the two people you name.
-
-### 5. Create the database and publish the rules
-
-1. In the left-hand menu, open **Databases & Storage → Firestore**, and click **Create database** (or **Add database**).
-2. Choose **Standard edition**.
-3. Leave the database ID as **`(default)`**. The app looks for that name, and only that database is free.
-4. For the location, choose **`europe-west2 (London)`**. This cannot be changed later.
-5. Choose **Production mode**, not test mode. Test mode lets anybody read everything.
-6. When the database is ready, open its **Rules** tab.
-7. Delete everything in the editor. Open [`firestore.rules`](firestore.rules) in this repository, copy all of it, and paste it in.
-8. Click **Publish**.
-
-The rules are what keep answers hidden, so do not skip this. If `firestore.rules` ever changes, paste and publish it again. GitHub does not do this for you.
-
-### 6. Tell the app who you are
-
-On the **Data** tab of the same database:
-
-1. Click **Start collection**. For the collection ID, enter `config`. Click **Next**.
-2. For the document ID, enter `couple`. Do not use Auto-ID.
-3. Add these five fields, with exactly these names and types:
-
-| Field | Type | Value |
-|---|---|---|
-| `members` | array | Two items, both of type **string**: person A's UID, then person B's UID |
-| `names` | map | Two entries, both of type **string**. The key is a UID, and the value is that person's first name |
-| `startDate` | string | The day of your first question, such as `2027-01-04`. Today is fine |
-| `anniversary` | string | Month and day, such as `06-21` |
-| `birthdays` | map | Two entries, both of type **string**. The key is a UID, and the value is month and day, such as `03-09` |
-
-4. Click **Save**.
-
-It should end up looking like this, with your own UIDs in place of the made-up ones:
-
-```
-config / couple
-  members      (array)
-    0: "aB3xExampleUidOfPersonA"
-    1: "Zy9kExampleUidOfPersonB"
-  names        (map)
-    aB3xExampleUidOfPersonA: "First name"
-    Zy9kExampleUidOfPersonB: "First name"
-  startDate:   "2027-01-04"
-  anniversary: "06-21"
-  birthdays    (map)
-    aB3xExampleUidOfPersonA: "03-09"
-    Zy9kExampleUidOfPersonB: "11-30"
-```
-
-Dates are **strings**, not timestamps, and always month before day. It does not matter who is person A.
-
-### 7. Connect the app to Firebase
+### 3. Connect the app to Firebase
 
 1. Click the gear icon near the top of the left-hand menu, then **Project settings**.
-2. On the **General** tab, scroll to **Your apps** and click the web icon, `</>`.
-3. Enter any nickname. Leave **Firebase Hosting** unticked. Click **Register app**.
-4. You are shown some code containing `const firebaseConfig = { … }`. Keep it open.
-5. On GitHub, open [`src/firebaseConfig.ts`](src/firebaseConfig.ts) and click the pencil icon.
-6. Copy each value between the matching quotation marks. Ignore `measurementId` if there is one.
-7. Click **Commit changes** and commit to `main`.
+2. On the **General** tab, scroll to **Your apps**. If there is no web app there, click the web icon, `</>`, enter any nickname, and click **Register app**.
+3. You are shown some code containing `const firebaseConfig = { … }`. Keep it open.
+4. On GitHub, open [`src/firebaseConfig.ts`](src/firebaseConfig.ts) and click the pencil icon.
+5. Copy each value between the matching quotation marks. Ignore `measurementId` if there is one.
+6. Click **Commit changes** and commit to `main`.
 
 These values are not secret, and it is normal for them to be public. They say which project to talk to, and nothing more. GitHub or Google may still email you to say that an API key is exposed. For a Firebase web app you can ignore that.
 
-### 8. Turn on GitHub Pages
+### 4. Turn on GitHub Pages
 
 1. In this repository on GitHub, open **Settings → Pages**.
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**, not "Deploy from a branch".
 3. Open the **Actions** tab, choose **Test and deploy**, click **Run workflow**, and run it on `main`.
 4. After a few minutes there are green ticks. Your app is at:
 
@@ -120,13 +65,13 @@ These values are not secret, and it is normal for them to be public. They say wh
 
 From now on, every change to `main` is tested and put online by itself. If a test fails, the old version stays up.
 
-### 9. Choose your own passwords
+### 5. Tell the app who you are
 
-Each of you should do this for yourselves, so that neither knows the other's password:
+1. Open the app. The first time, it asks for two usernames, your birthdays and your anniversary. First names make good usernames, because the app uses them in questions too.
+2. Click **Start**. You are now signed in as the first person.
+3. Your partner opens the same address and signs in with their username. Capitals do not matter.
 
-1. Open the app and tap **Forgot password**.
-2. Enter your email address, and follow the link you are sent. It may be in your spam folder.
-3. Choose a new password, go back to the app and sign in.
+Do this soon after the app goes online, as whoever opens it first is asked. You can do it only once. To correct something later, open **Firestore → Data → config → couple** in the Firebase console. Person `a` is whoever filled in the form, and `b` is their partner. Dates are month before day, such as `06-21`.
 
 ## Installing it on your phones
 
@@ -145,16 +90,16 @@ You stay signed in between visits. When there is a new version, the app offers *
 
 ## What is private, and what is not
 
-- **Your partner's answers are locked by the database**, not just hidden by the app. Until you have answered, it refuses to hand theirs over, whatever anyone does to the app. Once you have both answered, neither answer can be changed. Answers can never be deleted, because deleting one and writing another would be a way to cheat.
-- **Whoever owns the Firebase project can read everything** in the Firebase console, including answers that have not been revealed. No rule can prevent that. If it matters to you both, agree not to look.
-- **Questions you write for each other are hidden by the app, not locked by the database.** Someone determined and technical could find them early.
-- **Stars** can be seen only by the person who added them, apart from in the console.
-- **The app's address is public**, but a stranger can get no further than the sign-in screen.
+There are no passwords, which keeps things simple but means the app runs on trust.
+
+- **Anyone who knows the app's address could get in**, and so could anyone who finds the Firebase project named in this public repository. They could read every answer, name and birthday, and add answers of their own. A username is a label, not a lock. Do not write anything here that would do harm if a stranger read it.
+- **Your partner's answer is hidden by the app, not by the database.** The app never fetches it until you have answered, so you will not see it by accident. Someone determined could look, or could sign in as you. The same goes for the questions you write for each other and for stars.
+- **What the database does enforce:** once you have both answered, neither answer can be changed, and answers can never be deleted. This applies to strangers too.
 - Your phone keeps a copy of past days so that they open offline. **Signing out removes it.**
 
 ## Backups
 
-Firebase's own backups need a paid plan, so make your own: **Settings → Export**, in the app. It saves one JSON file, which any text editor can open, with everything you are allowed to read.
+Firebase's own backups need a paid plan, so make your own: **Settings → Export**, in the app. It saves one JSON file, which any text editor can open, with everything the app shows you.
 
 - Once a month is plenty. Both of you should do it, because each export has only that person's unrevealed answers and stars.
 - Keep it somewhere private. Do not put it in this repository.
@@ -165,19 +110,25 @@ Firebase's own backups need a paid plan, so make your own: **Settings → Export
 | What you see | What to do |
 |---|---|
 | **Almost ready** | `src/firebaseConfig.ts` is still blank, or the new version is not online yet. Look at the **Actions** tab |
-| **No access** | The UID of this account is not in `members`, or `config/couple` does not exist, or the rules have not been published. Compare UIDs with the Users tab, character by character |
-| **Nearly there** | Something in `config/couple` has the wrong name, type or format. The screen says which |
-| **That email and password do not match** | Use **Forgot password**. If no email arrives, check spam, then check the address in the Users tab |
+| **Could not open**, and Firebase is refusing | The rules have not been published, or test mode has run out. Do step 2 |
+| **Could not open**, and there is no connection, but there is | The Firestore database does not exist, or `src/firebaseConfig.ts` has a mistake in it |
+| **That is not one of the two usernames** | Check the spelling. The usernames are in the Firebase console, under **Firestore → Data → config → couple → names** |
+| **Nearly there** | Something in `config/couple` was given the wrong name, type or format when it was corrected. The screen says which |
 | **Today's question could not be opened** | The date on the phone is wrong. Set it to update automatically. If it is right, publish the rules again |
 | **The database refused that** | The rules in Firebase are probably out of date. Publish `firestore.rules` again |
 | **Today's free Firebase allowance has run out** | Two people should never get near it. It resets overnight |
-| A page that is not found | GitHub Pages is not on yet, or the workflow has not finished. See step 8 |
+| A page that is not found | GitHub Pages is not on yet, or the workflow has not finished. See step 4 |
 | **Test and deploy** fails at **Deploy** | Set the Pages source to **GitHub Actions**, then run it again |
 | It will not update | Close the app completely and open it again |
 
 ## How it behaves
 
 Where the brief left something open, these are the choices made.
+
+**Signing in**
+
+- `PROMPT.md` asks for email and password accounts, with answers locked by the database. The owner later chose usernames alone, so there are no accounts and the lock is in the app instead.
+- Each device remembers who is using it until they sign out.
 
 **Questions**
 
@@ -224,8 +175,8 @@ You need Node 24. The security rules tests also need Java 25.
 To try it with no Firebase project, use three terminals:
 
 ```sh
-npx firebase emulators:start --only auth,firestore --project demo-daily-question
-npm run seed          # Two pretend people. It prints how to sign in.
+npx firebase emulators:start --only firestore --project demo-daily-question
+npm run seed          # Two pretend people, Alex and Sam. Leave this out to see the first-time screen.
 npm run dev:emulators
 ```
 
@@ -235,7 +186,7 @@ npm run dev:emulators
 
 | Path | Contents |
 |---|---|
-| `firestore.rules` | Who can read and write what. The most important file here |
+| `firestore.rules` | What the database accepts |
 | `src/lib/select.ts` | How each day's question is chosen |
 | `src/data/firebase.ts` | Everything that talks to Firebase |
 | `src/screens`, `src/components` | What you see |

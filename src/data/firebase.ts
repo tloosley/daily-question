@@ -1,15 +1,5 @@
 import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import {
-  browserLocalPersistence,
-  connectAuthEmulator,
-  indexedDBLocalPersistence,
-  initializeAuth,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signOut,
-} from 'firebase/auth';
-import {
   CACHE_SIZE_UNLIMITED,
   clearIndexedDbPersistence,
   collection,
@@ -40,9 +30,9 @@ import { QUESTIONS } from '../generated/questions.ts';
 import { answerId } from '../lib/answers.ts';
 import { parseCouple } from '../lib/couple.ts';
 import { addDays, londonDate } from '../lib/dates.ts';
-import { isOffline, isRefused, OfflineError } from '../lib/errors.ts';
+import { isOffline, OfflineError } from '../lib/errors.ts';
 import { chooseQuestion, CUSTOM, customQuestionId } from '../lib/select.ts';
-import { removeAllDrafts } from '../lib/storage.ts';
+import { removeAllDrafts, removeMe } from '../lib/storage.ts';
 import type { Answer, CustomQuestion, Day, Reaction, Status } from '../lib/types.ts';
 import type { Backend, Documents } from './backend.ts';
 import { isClearDue, readNotes, removeNotes, setClearDue, writeNotes } from './cache.ts';
@@ -79,9 +69,6 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boolean): Backend {
   const app = initializeApp(config);
-  const auth = initializeAuth(app, {
-    persistence: [indexedDBLocalPersistence, browserLocalPersistence],
-  });
   const db = initializeFirestore(app, {
     localCache: persistentLocalCache({
       tabManager: persistentMultipleTabManager(),
@@ -89,15 +76,13 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
       cacheSizeBytes: CACHE_SIZE_UNLIMITED,
     }),
   });
-  if (useEmulators) {
-    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-    connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  }
+  if (useEmulators) connectFirestoreEmulator(db, '127.0.0.1', 8080);
 
   const days = collection(db, 'days');
   const customs = collection(db, 'customQuestions');
   const statuses = collection(db, 'status');
   const reactions = collection(db, 'reactions');
+  const coupleRef = doc(db, 'config', 'couple');
 
   /** Has to finish before anything else touches the database. */
   const ready = (async () => {
@@ -116,12 +101,8 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
     if (!navigator.onLine) throw new OfflineError();
   }
 
-  /** Stops the sign-in screen from flashing up just before the page reloads. */
-  let leaving = false;
-
   /** Empties this device and starts again. The page reloads, so nothing after this runs. */
   async function clearDevice() {
-    leaving = true;
     removeNotes();
     setClearDue(true);
     try {
@@ -138,7 +119,6 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
 
   /** Makes sure the cache holds every question from `from` up to yesterday. */
   async function syncDays(from: string) {
-    const uid = auth.currentUser?.uid ?? '';
     const yesterday = addDays(londonDate(), -1);
     const known = readNotes()?.days;
     const gaps = known
@@ -160,7 +140,7 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
     // person was still able to open it.
     const settled = addDays(yesterday, -1);
     const start = known && known.from < from ? known.from : from;
-    if (start <= settled) writeNotes({ ...readNotes(), uid, days: { from: start, to: settled } });
+    if (start <= settled) writeNotes({ ...readNotes(), days: { from: start, to: settled } });
   }
 
   /** Runs something that improves on the cache, and carries on without it if offline. */
@@ -174,65 +154,37 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
   }
 
   return {
-    onAccount(callback) {
-      let stop = () => undefined as void;
-      let cancelled = false;
-      void ready.then(() => {
-        if (cancelled) return;
-        stop = onAuthStateChanged(auth, (user) => {
-          if (leaving) return;
-          const owner = readNotes()?.uid;
-          if (user && owner && owner !== user.uid) {
-            // Someone else was signed in here, and what they could read is still in the cache.
-            void clearDevice();
-            return;
-          }
-          callback(user && { uid: user.uid, email: user.email ?? '' });
-        });
-      });
-      return () => {
-        cancelled = true;
-        stop();
-      };
-    },
-
-    async signIn(email, password) {
-      await signInWithEmailAndPassword(auth, email, password);
-    },
-
-    sendPasswordReset: (email) => sendPasswordResetEmail(auth, email),
-
     async signOut() {
-      leaving = true;
-      await signOut(auth).catch((error: unknown) => {
-        leaving = false;
-        throw error;
-      });
+      removeMe();
       removeAllDrafts();
       await clearDevice();
     },
 
     async cachedCouple() {
-      const uid = auth.currentUser?.uid ?? '';
+      await ready;
       try {
-        const snapshot = await getDocFromCache(doc(db, 'config', 'couple'));
+        const snapshot = await getDocFromCache(coupleRef);
         if (snapshot.exists()) return parseCouple(snapshot.data());
       } catch {
         // Not in the cache, or not valid when it was. Either way, ask the server.
       }
-      // An empty cache makes any notes about it wrong.
-      writeNotes({ uid });
+      removeNotes(); // An empty cache makes any notes about it wrong.
       return null;
     },
 
     async loadCouple() {
-      try {
-        const snapshot = await getDocFromServer(doc(db, 'config', 'couple'));
-        return parseCouple(snapshot.data());
-      } catch (error) {
-        if (isRefused(error)) return null;
-        throw error;
-      }
+      requireConnection();
+      const snapshot = await getDocFromServer(coupleRef);
+      return snapshot.exists() ? parseCouple(snapshot.data()) : null;
+    },
+
+    async createCouple(couple) {
+      requireConnection();
+      return runTransaction(db, async (transaction) => {
+        if ((await transaction.get(coupleRef)).exists()) return false;
+        transaction.set(coupleRef, couple);
+        return true;
+      });
     },
 
     observe(name, id, live, onValue, onError) {
@@ -466,8 +418,7 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
         );
         const newest = Math.max(0, ...fresh.docs.map((d) => millis(d.data().updatedAt)));
         // Steps back a minute, in case two were saved at nearly the same moment.
-        const uid = auth.currentUser?.uid ?? '';
-        if (newest > 0) writeNotes({ ...readNotes(), uid, reactions: newest - 60_000 });
+        if (newest > 0) writeNotes({ ...readNotes(), reactions: newest - 60_000 });
       });
       return (await getDocsFromCache(reactions)).docs.map((d) => decode.reactions(d.id, d.data()));
     },

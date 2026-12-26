@@ -5,8 +5,6 @@ import { readLocal, removeLocal, writeLocal } from '../lib/storage.ts';
  * They only make sense alongside that cache, so the two are always cleared together.
  */
 export interface CacheNotes {
-  /** Whose data is in the cache. */
-  uid: string;
   /** Every question from one date to another is in the cache. */
   days?: { from: string; to: string };
   /** Every reaction changed before this moment is in the cache. Milliseconds since the epoch. */

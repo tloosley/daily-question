@@ -24,7 +24,7 @@ export interface Day extends QuestionSnapshot {
   questionId: string;
 }
 
-/** Text, a chosen option, a member UID, "both", or a number from 1 to 10. */
+/** Text, a chosen option, "a", "b", "both", or a number from 1 to 10. */
 export type AnswerValue = string | number;
 
 export interface Answer {
@@ -69,12 +69,13 @@ export interface CustomQuestion {
 }
 
 export interface Couple {
-  /** Person A first. */
+  /** Always "a" and "b". They stand for the two people everywhere else, as `uid`. */
   members: [string, string];
+  /** What people type to sign in, and what the app calls them. */
   names: Record<string, string>;
   startDate: string;
   /** MM-DD */
   anniversary: string;
-  /** UID to MM-DD */
+  /** MM-DD */
   birthdays: Record<string, string>;
 }

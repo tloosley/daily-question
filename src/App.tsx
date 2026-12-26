@@ -3,11 +3,14 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { PlainPage } from './components/Page.tsx';
 import { Shell } from './components/Shell.tsx';
 import { Button, ErrorNotice, Loading, Notice } from './components/ui.tsx';
-import type { Account, Backend } from './data/backend.ts';
+import type { Backend } from './data/backend.ts';
 import { SessionContext, type Session } from './data/session.ts';
 import { SetupError } from './lib/couple.ts';
+import { isRefused } from './lib/errors.ts';
+import { onMeChanged, readMe, writeMe } from './lib/storage.ts';
 import type { Couple } from './lib/types.ts';
 import { AboutUs } from './screens/AboutUs.tsx';
+import { FirstTime } from './screens/FirstTime.tsx';
 import { History } from './screens/History.tsx';
 import { PastDay } from './screens/PastDay.tsx';
 import { Settings } from './screens/Settings.tsx';
@@ -21,17 +24,13 @@ export function App({ backend }: { backend: Backend | null }) {
 }
 
 function Door({ backend }: { backend: Backend }) {
-  const [account, setAccount] = useState<Account | null>();
-  useEffect(() => backend.onAccount(setAccount), [backend]);
-  if (account === undefined) return <Loading label="Opening Daily Question" />;
-  if (account === null) return <SignIn backend={backend} />;
-  return <Member key={account.uid} backend={backend} account={account} />;
-}
-
-function Member({ backend, account }: { backend: Backend; account: Account }) {
   const [couple, setCouple] = useState<Couple | null>();
+  const [me, setMe] = useState(readMe);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
+
+  // Another tab has signed in or out, so start again as whoever it is now.
+  useEffect(() => onMeChanged(() => window.location.reload()), []);
 
   useEffect(() => {
     let active = true;
@@ -57,7 +56,11 @@ function Member({ backend, account }: { backend: Backend; account: Account }) {
     setAttempt((n) => n + 1);
   }, []);
 
-  if (couple === null) return <NoAccess backend={backend} />;
+  function signIn(uid: string) {
+    writeMe(uid);
+    setMe(uid);
+  }
+
   if (error instanceof SetupError) {
     return (
       <PlainPage title="Nearly there">
@@ -77,7 +80,7 @@ function Member({ backend, account }: { backend: Backend; account: Account }) {
     if (!error) return <Loading label="Opening Daily Question" />;
     return (
       <PlainPage title="Could not open">
-        <ErrorNotice error={error} />
+        <OpeningProblem error={error} />
         <Button look="primary" onClick={retry}>
           Try again
         </Button>
@@ -85,33 +88,63 @@ function Member({ backend, account }: { backend: Backend; account: Account }) {
     );
   }
 
-  return <Rooms backend={backend} account={account} couple={couple} />;
+  if (couple === null) {
+    return (
+      <FirstTime
+        backend={backend}
+        onDone={(entered, created) => {
+          if (!created) return retry(); // Their partner got there first, so ask who this is.
+          signIn('a');
+          setCouple(entered);
+        }}
+      />
+    );
+  }
+  if (!me || !couple.members.includes(me)) return <SignIn couple={couple} onSignIn={signIn} />;
+  return <Rooms key={me} backend={backend} me={me} couple={couple} />;
+}
+
+/** Usually a poor signal, but the first time it is more likely to be a missed step in Firebase. */
+function OpeningProblem({ error }: { error: unknown }) {
+  if (isRefused(error)) {
+    return (
+      <Notice urgent>
+        <p>
+          Firebase is refusing to let the app in. Publish the rules from{' '}
+          <code>firestore.rules</code>, as in step 2 of the README.
+        </p>
+      </Notice>
+    );
+  }
+  return (
+    <>
+      <ErrorNotice error={error} />
+      {navigator.onLine && (
+        <p>
+          If the app has never worked, check that the Firestore database exists and that{' '}
+          <code>src/firebaseConfig.ts</code> is right. The README has the steps.
+        </p>
+      )}
+    </>
+  );
 }
 
 /** The app itself, for one of the two members. */
-function Rooms({
-  backend,
-  account,
-  couple,
-}: {
-  backend: Backend;
-  account: Account;
-  couple: Couple;
-}) {
+function Rooms({ backend, me, couple }: { backend: Backend; me: string; couple: Couple }) {
   const [memory] = useState(() => new Map<string, unknown>());
   const session = useMemo<Session>(() => {
     const [a, b] = couple.members;
-    const partner = account.uid === a ? b : a;
+    const partner = me === a ? b : a;
     return {
       backend,
       couple,
-      me: account.uid,
+      me,
       partner,
+      myName: couple.names[me]!,
       partnerName: couple.names[partner]!,
-      email: account.email,
       memory,
     };
-  }, [backend, account, couple, memory]);
+  }, [backend, me, couple, memory]);
   return (
     <SessionContext value={session}>
       <HashRouter>
@@ -127,16 +160,5 @@ function Rooms({
         </Routes>
       </HashRouter>
     </SessionContext>
-  );
-}
-
-function NoAccess({ backend }: { backend: Backend }) {
-  return (
-    <PlainPage title="No access">
-      <p>This account is not one of the two people this app is for.</p>
-      <Button look="primary" onClick={() => void backend.signOut()}>
-        Sign out
-      </Button>
-    </PlainPage>
   );
 }

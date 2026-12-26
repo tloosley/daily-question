@@ -2,6 +2,7 @@ import type { Backend, Documents } from '../src/data/backend.ts';
 import { QUESTIONS } from '../src/generated/questions.ts';
 import { answerId } from '../src/lib/answers.ts';
 import { chooseQuestion } from '../src/lib/select.ts';
+import { readMe } from '../src/lib/storage.ts';
 import type {
   AnswerValue,
   Couple,
@@ -12,9 +13,8 @@ import type {
   Status,
 } from '../src/lib/types.ts';
 
-export const A = 'uidA';
-export const B = 'uidB';
-export const STRANGER = 'uidX';
+export const A = 'a';
+export const B = 'b';
 export const START = '2026-01-05';
 
 export const couple: Couple = {
@@ -28,12 +28,19 @@ export const couple: Couple = {
 const refused = () => Object.assign(new Error('refused'), { code: 'permission-denied' });
 const unavailable = () => Object.assign(new Error('offline'), { code: 'unavailable' });
 
-/** A database in memory, which keeps the same promise about answers as firestore.rules. */
+/**
+ * A database in memory. It is stricter than the real one, which cannot tell who is asking: it refuses
+ * to hand over a partner's answer too early, so any test fails if the app ever asks for one.
+ */
 export class World {
   readonly data = new Map<string, unknown>();
-  /** Every document that was asked for, as `uid collection/id`. */
+  /** Every document that was asked for, as `person collection/id`. */
   readonly reads: string[] = [];
   private readonly listeners = new Set<() => void>();
+  /** Null until somebody has set the app up. */
+  couple: Couple | null = couple;
+  /** Makes opening the app fail with this. */
+  failOpening: Error | null = null;
   /** Makes the next save fail with this. */
   failNext: Error | null = null;
 
@@ -99,13 +106,12 @@ export class World {
   }
 }
 
-/** The app's view of a World, signed in as one person. */
-export function fakeBackend(world: World, uid: string | null): Backend {
-  const member = uid === A || uid === B;
+/** The app's view of a World, on the device of whoever has signed in. */
+export function fakeBackend(world: World): Backend {
   const mayRead = (collection: string, id: string) =>
     collection !== 'answers' ||
-    id.endsWith(`_${uid}`) ||
-    world.get('answers', answerId(id.slice(0, 10), uid ?? '')) !== null;
+    id.endsWith(`_${readMe()}`) ||
+    world.get('answers', answerId(id.slice(0, 10), readMe() ?? '')) !== null;
 
   // Saves take a moment, as real ones do.
   const save = async (action: () => void) => {
@@ -120,18 +126,21 @@ export function fakeBackend(world: World, uid: string | null): Backend {
   };
 
   return {
-    onAccount(callback) {
-      callback(uid === null ? null : { uid, email: `${uid}@example.com` });
-      return () => undefined;
-    },
-    signIn: () => Promise.reject(Object.assign(new Error(), { code: 'auth/invalid-credential' })),
-    sendPasswordReset: () => Promise.resolve(),
     signOut: () => Promise.resolve(),
     cachedCouple: () => Promise.resolve(null),
-    loadCouple: () => Promise.resolve(member ? couple : null),
+    loadCouple: () =>
+      world.failOpening ? Promise.reject(world.failOpening) : Promise.resolve(world.couple),
+    createCouple: async (entered) => {
+      let created = false;
+      await save(() => {
+        created = world.couple === null;
+        world.couple ??= entered;
+      });
+      return created;
+    },
 
     observe(collection, id, live, onValue, onError) {
-      world.reads.push(`${uid} ${collection}/${id}`);
+      world.reads.push(`${readMe()} ${collection}/${id}`);
       let last: unknown;
       const send = () => {
         if (!mayRead(collection, id)) {
@@ -153,10 +162,16 @@ export function fakeBackend(world: World, uid: string | null): Backend {
       };
     },
 
-    createDay: (date) =>
+    createDay: (date, now) =>
       save(() => {
         if (world.get('days', date)) return;
-        const choice = chooseQuestion({ date, couple, history: [], customs: [], bank: QUESTIONS });
+        const choice = chooseQuestion({
+          date,
+          couple: now,
+          history: [],
+          customs: [],
+          bank: QUESTIONS,
+        });
         world.set('days', date, { date, ...choice });
       }),
     submitAnswer: (date, who, answer, guess) => save(() => world.answer(date, who, answer, guess)),

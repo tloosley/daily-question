@@ -1,94 +1,52 @@
 import { useState, type FormEvent } from 'react';
 import { PlainPage } from '../components/Page.tsx';
-import { Button, ErrorNotice, inputClass, Notice } from '../components/ui.tsx';
-import type { Backend } from '../data/backend.ts';
-import { useSave } from '../data/hooks.ts';
-import { errorCode } from '../lib/errors.ts';
+import { Button, inputClass, Notice } from '../components/ui.tsx';
+import { isSameName } from '../lib/couple.ts';
+import type { Couple } from '../lib/types.ts';
 
-export function SignIn({ backend }: { backend: Backend }) {
-  const [mode, setMode] = useState<'sign-in' | 'reset'>('sign-in');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [sent, setSent] = useState(false);
-  const { busy, error, save } = useSave();
-  const resetting = mode === 'reset';
+export function SignIn({ couple, onSignIn }: { couple: Couple; onSignIn: (uid: string) => void }) {
+  const [name, setName] = useState('');
+  const [unknown, setUnknown] = useState(false);
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
-    if (!resetting) {
-      await save(() => backend.signIn(email.trim(), password));
-      return;
-    }
-    const ok = await save(async () => {
-      try {
-        await backend.sendPasswordReset(email.trim());
-      } catch (caught) {
-        // Saying "no such account" would tell a stranger who has one.
-        if (errorCode(caught) !== 'auth/user-not-found') throw caught;
-      }
-    });
-    setSent(ok);
+    const uid = couple.members.find((member) => isSameName(couple.names[member]!, name));
+    if (uid) onSignIn(uid);
+    else setUnknown(true);
   }
 
   return (
-    <PlainPage title={resetting ? 'Reset your password' : 'Daily Question'}>
+    <PlainPage title="Daily Question">
       <p className="text-muted">
-        {resetting
-          ? 'You will get an email with a link to choose a new one.'
-          : 'One question a day, for two people. If you are not one of them, this will be very dull.'}
+        One question a day, for two people. If you are not one of them, this will be very dull.
       </p>
-      <form onSubmit={(event) => void submit(event)} className="space-y-4">
+      <form onSubmit={submit} className="space-y-4">
         <div>
-          <label htmlFor="email" className="font-semibold">
-            Email
+          <label htmlFor="username" className="font-semibold">
+            Username
           </label>
           <input
-            id="email"
-            type="email"
+            id="username"
             autoComplete="username"
             autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setUnknown(false);
+            }}
             className={`${inputClass} mt-1`}
           />
         </div>
-        {!resetting && (
-          <div>
-            <label htmlFor="password" className="font-semibold">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
+        {unknown && (
+          <Notice urgent>That is not one of the two usernames. Check the spelling.</Notice>
         )}
-        <ErrorNotice error={error} />
-        {sent && resetting && (
-          <Notice>
-            If that address has an account, a link is on its way. Check your spam folder too.
-          </Notice>
-        )}
-        <Button type="submit" look="primary" className="w-full" disabled={busy}>
-          {busy ? 'One moment…' : resetting ? 'Send the link' : 'Sign in'}
+        <Button type="submit" look="primary" className="w-full">
+          Sign in
         </Button>
       </form>
-      <Button
-        look="quiet"
-        className="self-center"
-        onClick={() => {
-          setMode(resetting ? 'sign-in' : 'reset');
-          setSent(false);
-        }}
-      >
-        {resetting ? 'Back to sign in' : 'Forgot password'}
-      </Button>
     </PlainPage>
   );
 }

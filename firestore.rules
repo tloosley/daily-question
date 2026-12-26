@@ -1,41 +1,29 @@
 rules_version = '2';
 
-// Everything is denied unless a rule below allows it. `config` can only be changed in the console.
+// There are no passwords, so these rules cannot tell who is asking. Anyone who knows the app's address
+// can read and write what is allowed here. Keeping an answer hidden until its day is revealed is the
+// app's job.
 //
-// The promise these rules keep: nobody can read their partner's answer until they have given their
-// own, and nobody can change their own once they could have read their partner's. Answers can never
-// be deleted, because deleting one and writing another would get round that.
+// What the rules still do is keep the data sound. Everything is denied unless a rule below allows it,
+// answers are fixed once both people have given theirs, nothing that has been asked or answered can be
+// deleted, and every document has to be well formed.
+//
+// The two people are always "a" and "b". Their names are in config/couple.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ---- Who is asking ----
+    // ---- Document IDs of the form {date}_{person} ----
 
-    function couple() {
-      return get(/databases/$(database)/documents/config/couple).data;
-    }
+    function isPerson(uid) { return uid in ['a', 'b']; }
 
-    function isMember() {
-      return request.auth != null
-        && couple().members.size() == 2
-        && request.auth.uid in couple().members;
-    }
-
-    function partner() {
-      return couple().members[0] == request.auth.uid ? couple().members[1] : couple().members[0];
-    }
-
-    // ---- Document IDs of the form {date}_{uid} ----
+    function isId(id) { return id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[ab]$'); }
 
     function dateOf(id) { return id[0:10]; }
 
-    function isMine(id) {
-      return id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_.+$') && id == dateOf(id) + '_' + request.auth.uid;
-    }
+    function personOf(id) { return id[11:12]; }
 
-    function isPartners(id) {
-      return id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_.+$') && id == dateOf(id) + '_' + partner();
-    }
+    function partnerOf(id) { return personOf(id) == 'a' ? 'b' : 'a'; }
 
     function answerPath(date, uid) {
       return /databases/$(database)/documents/answers/$(date + '_' + uid);
@@ -45,8 +33,8 @@ service cloud.firestore {
       return /databases/$(database)/documents/days/$(date);
     }
 
-    function ownsFields(id) {
-      return request.resource.data.date == dateOf(id) && request.resource.data.uid == request.auth.uid;
+    function matchesId(id) {
+      return isId(id) && request.resource.data.date == dateOf(id) && request.resource.data.uid == personOf(id);
     }
 
     // ---- Today in London ----
@@ -88,7 +76,7 @@ service cloud.firestore {
     // An answer, or a guess, has to suit the question that was asked.
     function suits(day, value) {
       return (day.type == 'text' && isText(value, 2000))
-        || (day.type == 'who' && (value == 'both' || value in couple().members))
+        || (day.type == 'who' && (value == 'both' || isPerson(value)))
         || (day.type == 'pick' && value in day.options)
         || (day.type == 'scale' && value is int && value >= 1 && value <= 10);
     }
@@ -96,12 +84,31 @@ service cloud.firestore {
     // ---- Collections ----
 
     match /config/couple {
-      allow get: if isMember();
+      allow get: if true;
+      // Written once, by the app, the first time it is opened. Corrections are made in the console.
+      allow create: if validCouple(request.resource.data);
+
+      function validCouple(data) {
+        return data.keys().hasOnly(['members', 'names', 'startDate', 'anniversary', 'birthdays'])
+          && data.keys().hasAll(['members', 'names', 'startDate', 'anniversary', 'birthdays'])
+          && data.members == ['a', 'b']
+          && data.names.keys().hasOnly(['a', 'b'])
+          && isText(data.names.a, 30) && isText(data.names.b, 30)
+          && data.names.a.lower() != data.names.b.lower()
+          && isToday(data.startDate)
+          && isMonthDay(data.anniversary)
+          && data.birthdays.keys().hasOnly(['a', 'b'])
+          && isMonthDay(data.birthdays.a) && isMonthDay(data.birthdays.b);
+      }
+
+      function isMonthDay(value) {
+        return value is string && value.matches('^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+      }
     }
 
     match /days/{date} {
-      allow read: if isMember();
-      allow create: if isMember() && isToday(date) && validDay(request.resource.data)
+      allow read: if true;
+      allow create: if isToday(date) && validDay(request.resource.data)
         && (!request.resource.data.questionId.matches('^CUS-.*') || usesCustomQuestion(date));
 
       function validDay(day) {
@@ -127,22 +134,21 @@ service cloud.firestore {
 
     match /answers/{id} {
       // `get` only. There is no `list`, so answers have to be fetched one at a time by ID.
-      allow get: if isMember()
-        && (isMine(id) || (isPartners(id) && exists(answerPath(dateOf(id), request.auth.uid))));
+      allow get: if true;
 
-      allow create: if isMember() && isMine(id) && validAnswer(id)
+      allow create: if validAnswer(id)
         && request.resource.data.createdAt == request.time;
 
-      allow update: if isMember() && isMine(id) && validAnswer(id)
+      allow update: if validAnswer(id)
         && request.resource.data.createdAt == resource.data.createdAt
-        && !exists(answerPath(dateOf(id), partner()));
+        && !exists(answerPath(dateOf(id), partnerOf(id)));
 
       function validAnswer(id) {
         let data = request.resource.data;
         let day = get(dayPath(dateOf(id))).data;
         return data.keys().hasOnly(['date', 'uid', 'answer', 'guess', 'createdAt', 'updatedAt'])
           && data.keys().hasAll(['date', 'uid', 'answer', 'createdAt', 'updatedAt'])
-          && ownsFields(id)
+          && matchesId(id)
           && data.updatedAt == request.time
           && suits(day, data.answer)
           && (!('guess' in data) || suits(day, data.guess))
@@ -152,21 +158,21 @@ service cloud.firestore {
     }
 
     match /status/{id} {
-      allow read: if isMember();
-      allow create, update: if isMember() && isMine(id) && ownsFields(id)
+      allow read: if true;
+      allow create, update: if matchesId(id)
         && request.resource.data.keys().hasOnly(['date', 'uid', 'state'])
         && exists(dayPath(dateOf(id)))
         // "answered" needs a real answer, and "skipped" needs there not to be one.
-        && ((request.resource.data.state == 'answered' && existsAfter(answerPath(dateOf(id), request.auth.uid)))
-          || (request.resource.data.state == 'skipped' && !existsAfter(answerPath(dateOf(id), request.auth.uid))));
+        && ((request.resource.data.state == 'answered' && existsAfter(answerPath(dateOf(id), personOf(id))))
+          || (request.resource.data.state == 'skipped' && !existsAfter(answerPath(dateOf(id), personOf(id)))));
     }
 
     match /reactions/{id} {
       // Safe to read freely, because one can only exist after both people have answered.
-      allow read: if isMember();
-      allow create, update: if isMember() && isMine(id) && ownsFields(id)
-        && exists(answerPath(dateOf(id), request.auth.uid))
-        && exists(answerPath(dateOf(id), partner()))
+      allow read: if true;
+      allow create, update: if matchesId(id)
+        && exists(answerPath(dateOf(id), personOf(id)))
+        && exists(answerPath(dateOf(id), partnerOf(id)))
         && validReaction(id);
 
       function validReaction(id) {
@@ -178,26 +184,24 @@ service cloud.firestore {
           && (!('judgement' in data) || (data.judgement in ['spot-on', 'close', 'not-quite']
             // Only written guesses need judging. The rest are scored automatically.
             && get(dayPath(dateOf(id))).data.type == 'text'
-            && 'guess' in get(answerPath(dateOf(id), partner())).data));
+            && 'guess' in get(answerPath(dateOf(id), partnerOf(id))).data));
       }
     }
 
     match /customQuestions/{id} {
-      // Readable by both, because either phone may be the one that picks the question. The app
-      // hides unused questions from the person they are for, but the database does not.
-      allow read: if isMember();
-      allow create: if isMember() && validCustom(request.resource.data);
-      allow delete: if isMember() && resource.data.authorUid == request.auth.uid && !('usedOn' in resource.data);
+      // The app hides unused questions from the person they are for.
+      allow read: if true;
+      allow create: if validCustom(request.resource.data);
+      allow delete: if !('usedOn' in resource.data);
       // The only possible change is to mark it as used, on the day it is asked.
-      allow update: if isMember()
-        && !('usedOn' in resource.data)
+      allow update: if !('usedOn' in resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedOn'])
         && isToday(request.resource.data.usedOn)
         && getAfter(dayPath(request.resource.data.usedOn)).data.questionId == 'CUS-' + id;
 
       function validCustom(data) {
         return data.keys().hasOnly(['authorUid', 'text', 'type', 'options', 'createdAt'])
-          && data.authorUid == request.auth.uid
+          && isPerson(data.authorUid)
           && isText(data.text, 300)
           && isType(data.type)
           && (data.type == 'pick' ? isOptions(data.options) : !('options' in data))
@@ -206,13 +210,13 @@ service cloud.firestore {
     }
 
     match /stars/{uid}/items/{date} {
-      allow read, delete: if isMember() && uid == request.auth.uid;
-      allow create, update: if isMember() && uid == request.auth.uid
+      allow read, delete: if isPerson(uid);
+      allow create, update: if isPerson(uid)
         && request.resource.data.keys().hasOnly(['date', 'createdAt'])
         && request.resource.data.date == date
         && request.resource.data.createdAt == request.time
-        && exists(answerPath(date, request.auth.uid))
-        && exists(answerPath(date, partner()));
+        && exists(answerPath(date, 'a'))
+        && exists(answerPath(date, 'b'));
     }
   }
 }

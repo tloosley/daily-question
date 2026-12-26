@@ -20,7 +20,6 @@ import { addDays, londonDate } from '../../src/lib/dates.ts';
 // this loads the same rules with the clock read from the document instead, and checks them against
 // the app's own idea of the date around midnight and clock changes.
 
-const MEMBER = 'uidOfPersonA';
 const rules = readFileSync(process.env.RULES_FILE ?? 'firestore.rules', 'utf8');
 const clocked = rules
   .replace('londonTime(request.time)', 'londonTime(request.resource.data.now)')
@@ -38,12 +37,7 @@ beforeAll(async () => {
     firestore: { rules: clocked },
   });
   await env.clearFirestore();
-  await env.withSecurityRulesDisabled((context) =>
-    setDoc(doc(asDb(context.firestore()), 'config', 'couple'), {
-      members: [MEMBER, 'uidOfPersonB'],
-    }),
-  );
-  db = asDb(env.authenticatedContext(MEMBER).firestore());
+  db = asDb(env.unauthenticatedContext().firestore());
 });
 
 afterAll(() => env.cleanup());

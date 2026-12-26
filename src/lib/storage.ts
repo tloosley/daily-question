@@ -29,7 +29,23 @@ export function removeLocal(key: string): void {
   }
 }
 
-/** Drafts belong to one account, so that a shared device does not mix them up. */
+const ME = 'me';
+
+/** Which of the two people is using this device. There are no passwords, so this is all there is. */
+export const readMe = () => readLocal<string>(ME);
+export const writeMe = (uid: string) => writeLocal(ME, uid);
+export const removeMe = () => removeLocal(ME);
+
+/** Calls back when another tab signs in or out. */
+export function onMeChanged(callback: () => void): () => void {
+  const listener = (event: StorageEvent) => {
+    if (event.key === PREFIX + ME) callback();
+  };
+  window.addEventListener('storage', listener);
+  return () => window.removeEventListener('storage', listener);
+}
+
+/** Drafts belong to one person, so that a shared device does not mix them up. */
 export const draftKey = (uid: string, name: string) => `${DRAFT}${uid}:${name}`;
 
 export function removeAllDrafts(): void {

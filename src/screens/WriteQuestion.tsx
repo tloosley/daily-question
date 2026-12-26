@@ -56,8 +56,7 @@ export function WriteQuestion() {
       </p>
       <p className="text-sm text-muted">
         The app hides your question from {partnerName} until its day. That is good manners rather
-        than security: unlike your answers, it is not locked by the database, so someone determined
-        and technical could find it.
+        than security, so someone determined and technical could find it.
       </p>
       <form onSubmit={(event) => void submit(event)} className="space-y-4" noValidate>
         <div>

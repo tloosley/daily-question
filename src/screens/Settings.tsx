@@ -127,13 +127,13 @@ function Install() {
 }
 
 function SignOut() {
-  const { backend, email } = useSession();
+  const { backend, myName } = useSession();
   const [asking, setAsking] = useState(false);
   const { busy, error, save } = useSave();
   return (
     <Panel className="space-y-3">
-      <h2 className="text-xl">Your account</h2>
-      <p className="wrap-anywhere">Signed in as {email}.</p>
+      <h2 className="text-xl">This device</h2>
+      <p className="wrap-anywhere">Signed in as {myName}.</p>
       {asking ? (
         <div role="alert" className="space-y-3">
           <p>

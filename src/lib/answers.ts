@@ -47,7 +47,7 @@ export function guessResult(
   return match ? 'spot-on' : 'not-quite';
 }
 
-/** An answer as people should see it. "Who" answers are stored as a UID, never as "me". */
+/** An answer as people should see it. "Who" answers are stored as "a" or "b", never as "me". */
 export function displayAnswer(type: QuestionType, value: AnswerValue, couple: Couple): string {
   if (type === 'who') return value === BOTH ? 'Both' : (couple.names[value] ?? 'Someone');
   if (type === 'scale') return `${value} out of 10`;

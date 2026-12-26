@@ -34,7 +34,7 @@ describe('matching', () => {
     expect(guessResult('text', answer(A, 'x', 'y'), answer(B, 'y'), judged)).toBe('close');
   });
 
-  it('shows names rather than UIDs', () => {
+  it('shows names rather than "a" and "b"', () => {
     expect(displayAnswer('who', B, couple)).toBe('Sam');
     expect(displayAnswer('who', 'both', couple)).toBe('Both');
     expect(displayAnswer('scale', 7, couple)).toBe('7 out of 10');
@@ -52,11 +52,15 @@ describe('reading config/couple', () => {
   it.each([
     ['nothing at all', undefined, 'members'],
     ['one member', { ...good, members: [A] }, 'members'],
-    ['the same member twice', { ...good, members: [A, A] }, 'members'],
-    ['a missing name', { ...good, names: { [A]: 'Alex' } }, `UID ${B}`],
+    ['the members the wrong way round', { ...good, members: [B, A] }, 'members'],
+    ['a missing name', { ...good, names: { [A]: 'Alex' } }, '"names" needs a string for "b"'],
     ['a date in the wrong order', { ...good, startDate: '05-01-2026' }, 'startDate'],
     ['a timestamp', { ...good, startDate: { seconds: 5 } }, 'startDate'],
-    ['a birthday that does not exist', { ...good, birthdays: { [A]: '04-31', [B]: '11-20' } }, A],
+    [
+      'a birthday that does not exist',
+      { ...good, birthdays: { [A]: '04-31', [B]: '11-20' } },
+      'for "a"',
+    ],
   ])('explains %s', (_, data, message) => {
     expect(() => parseCouple(data)).toThrow(message);
   });

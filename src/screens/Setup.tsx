@@ -10,7 +10,7 @@ export function Setup() {
         <li>
           Copy your web app’s config into <code className="text-sm">src/firebaseConfig.ts</code>.
         </li>
-        <li>Commit the change. This page will be replaced by the sign-in screen.</li>
+        <li>Commit the change. This page will then ask who you both are.</li>
       </ol>
     </PlainPage>
   );

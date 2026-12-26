@@ -72,7 +72,7 @@ describe('about us', () => {
 describe('writing a question', () => {
   it('saves it, lists it for its author, and says how private it is', async () => {
     const { user } = await open(world, A, '/settings');
-    expect(screen.getByText(/not locked by the database/)).toBeInTheDocument();
+    expect(screen.getByText(/good manners rather/)).toBeInTheDocument();
     await user.type(await screen.findByLabelText('Your question'), 'Tea or coffee?');
     await user.selectOptions(screen.getByLabelText('Kind of answer'), 'pick');
     await user.click(screen.getByRole('button', { name: 'Save question' }));

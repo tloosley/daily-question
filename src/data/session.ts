@@ -6,11 +6,11 @@ import type { Backend } from './backend.ts';
 export interface Session {
   backend: Backend;
   couple: Couple;
-  /** UIDs */
+  /** "a" or "b" */
   me: string;
   partner: string;
+  myName: string;
   partnerName: string;
-  email: string;
   /** What pages want to find as they left it. Lasts until the app is closed. */
   memory: Map<string, unknown>;
 }

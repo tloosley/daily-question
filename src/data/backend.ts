@@ -9,11 +9,6 @@ import type {
   Status,
 } from '../lib/types.ts';
 
-export interface Account {
-  uid: string;
-  email: string;
-}
-
 /** Collections that are read one document at a time, by ID. */
 export interface Documents {
   days: Day;
@@ -29,17 +24,15 @@ export type NewQuestion = Pick<CustomQuestion, 'authorUid' | 'text' | 'type' | '
  * can be tested without one.
  */
 export interface Backend {
-  // Accounts
-  onAccount(callback: (account: Account | null) => void): () => void;
-  signIn(email: string, password: string): Promise<void>;
-  sendPasswordReset(email: string): Promise<void>;
-  /** Also removes everything the app has stored on this device. */
+  /** Forgets who is using this device, and removes everything the app has stored on it. */
   signOut(): Promise<void>;
 
   /** The couple as last seen on this device, for a quick or offline start. */
   cachedCouple(): Promise<Couple | null>;
-  /** Null if this account is not one of the two members. */
+  /** Null if nobody has set the app up yet. */
   loadCouple(): Promise<Couple | null>;
+  /** Saves who the two people are, once. False if it had already been done. */
+  createCouple(couple: Couple): Promise<boolean>;
 
   /**
    * Reads one document, and keeps listening if `live`. The value is null if the document does not
