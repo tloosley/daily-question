@@ -26,7 +26,9 @@ describe('matching', () => {
     });
     const judged = { date: '2026-01-05', uid: B, judgement: 'close' } as const;
     expect(guessResult('scale', answer(A, 1, 6), answer(B, 5), null)).toBe('spot-on');
-    expect(guessResult('pick', answer(A, 'Dogs', 'Dogs'), answer(B, 'Cats'), null)).toBe('not-quite');
+    expect(guessResult('pick', answer(A, 'Dogs', 'Dogs'), answer(B, 'Cats'), null)).toBe(
+      'not-quite',
+    );
     expect(guessResult('pick', answer(A, 'Dogs'), answer(B, 'Dogs'), null)).toBeNull();
     expect(guessResult('text', answer(A, 'x', 'y'), answer(B, 'y'), null)).toBeNull();
     expect(guessResult('text', answer(A, 'x', 'y'), answer(B, 'y'), judged)).toBe('close');

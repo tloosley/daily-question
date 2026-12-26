@@ -51,13 +51,13 @@ export function WriteQuestion() {
     <Panel className="space-y-4">
       <h2 className="text-xl">Write a question for {partnerName}</h2>
       <p>
-        It will turn up as the question of the day, for both of you, on a day neither of you chooses.
-        At most two are used in any week.
+        It will turn up as the question of the day, for both of you, on a day neither of you
+        chooses. At most two are used in any week.
       </p>
       <p className="text-sm text-muted">
-        The app hides your question from {partnerName} until its day. That is good manners rather than
-        security: unlike your answers, it is not locked by the database, so someone determined and
-        technical could find it.
+        The app hides your question from {partnerName} until its day. That is good manners rather
+        than security: unlike your answers, it is not locked by the database, so someone determined
+        and technical could find it.
       </p>
       <form onSubmit={(event) => void submit(event)} className="space-y-4" noValidate>
         <div>
@@ -146,7 +146,13 @@ export function WriteQuestion() {
   );
 }
 
-function Written({ question, onDeleted }: { question: CustomQuestion; onDeleted: () => Promise<void> }) {
+function Written({
+  question,
+  onDeleted,
+}: {
+  question: CustomQuestion;
+  onDeleted: () => Promise<void>;
+}) {
   const { backend } = useSession();
   const online = useOnline();
   const { busy, error, save } = useSave();

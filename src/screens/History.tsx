@@ -5,7 +5,7 @@ import { useDocument, useOnline, useRemembered, useStars, useToday } from '../da
 import { useSession } from '../data/session.ts';
 import { answerId } from '../lib/answers.ts';
 import { addDays, dateRange, formatDate } from '../lib/dates.ts';
-import { ALL_CATEGORIES, categoryEmoji, categoryName, fillPartner } from '../lib/questions.ts';
+import { ALL_CATEGORIES, categoryEmoji, categoryName, questionInFull } from '../lib/questions.ts';
 import type { Day, DayState, Status } from '../lib/types.ts';
 
 const PAGE = 30;
@@ -59,7 +59,18 @@ export function History() {
     return () => {
       active = false;
     };
-  }, [backend, couple, startDate, from, yesterday, online, attempt, setDays, setStatuses, setLoadedFrom]);
+  }, [
+    backend,
+    couple,
+    startDate,
+    from,
+    yesterday,
+    online,
+    attempt,
+    setDays,
+    setStatuses,
+    setLoadedFrom,
+  ]);
 
   const states = useMemo(
     () => new Map(statuses?.map((s) => [answerId(s.date, s.uid), s.state])),
@@ -209,7 +220,9 @@ export function History() {
         {from > startDate && (
           <div className="space-y-2 text-center">
             {filtering && (
-              <p className="text-sm text-muted">Looked back as far as {formatDate(from, 'short')}.</p>
+              <p className="text-sm text-muted">
+                Looked back as far as {formatDate(from, 'short')}.
+              </p>
             )}
             <Button disabled={loadingMore} onClick={() => setPages(pages + 1)}>
               {loadingMore ? 'Loading…' : 'Show 30 more days'}
@@ -240,13 +253,17 @@ function DayRow({ day, note, starred }: { day: Day; note?: string; starred?: boo
           {categoryEmoji(day.category)}
         </span>
         <span className="min-w-0 grow">
-          <span className="block font-medium wrap-anywhere">{fillPartner(day.text, partnerName)}</span>
+          <span className="block font-medium wrap-anywhere">
+            {questionInFull(day, partnerName)}
+          </span>
           <span className="mt-0.5 block text-sm text-muted">
             {formatDate(day.date, 'short')}
             {note && (
               <>
                 {' · '}
-                <span className={note === 'Your turn' ? 'font-semibold text-accent' : ''}>{note}</span>
+                <span className={note === 'Your turn' ? 'font-semibold text-accent' : ''}>
+                  {note}
+                </span>
               </>
             )}
           </span>

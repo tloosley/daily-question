@@ -48,7 +48,8 @@
   --color-card: var(--card);
   --color-on-card: var(--on-card);
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  --font-round: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-round:
+    ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 @layer base {
@@ -97,7 +98,9 @@
 .card-back {
   background-color: var(--card);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' fill='white' fill-opacity='.28' font-family='ui-rounded,system-ui,sans-serif' font-weight='800' font-size='22'%3E%3Ctext x='8' y='24' transform='rotate(-14 14 16)'%3E%3F%3C/text%3E%3Ctext x='34' y='50' transform='rotate(12 40 44)'%3E%3F%3C/text%3E%3C/svg%3E");
-  box-shadow: inset 0 0 0 6px var(--card), inset 0 0 0 7px rgb(255 255 255 / 0.4);
+  box-shadow:
+    inset 0 0 0 6px var(--card),
+    inset 0 0 0 7px rgb(255 255 255 / 0.4);
 }
 
 .flip {

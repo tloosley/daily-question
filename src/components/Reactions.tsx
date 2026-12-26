@@ -102,7 +102,13 @@ export function Reactions(props: Props & { theirs: Reaction | null | undefined }
         </div>
       </div>
       {current !== undefined && (
-        <Comment key={current?.comment ?? ''} date={date} saved={current?.comment ?? ''} disabled={disabled} change={change} />
+        <Comment
+          key={current?.comment ?? ''}
+          date={date}
+          saved={current?.comment ?? ''}
+          disabled={disabled}
+          change={change}
+        />
       )}
       <ErrorNotice error={error} />
       {!online && <p className="text-muted">You are offline, so reacting will have to wait.</p>}
@@ -169,9 +175,12 @@ export function StarButton({ date, stars }: { date: string; stars: ReturnType<ty
           void save(() => stars.setStar(date, !starred));
         }}
       >
-        <span aria-hidden="true">{starred ? '★' : '☆'}</span> {starred ? 'Starred' : 'Star this one'}
+        <span aria-hidden="true">{starred ? '★' : '☆'}</span>{' '}
+        {starred ? 'Starred' : 'Star this one'}
       </button>
-      {touched && starred && <p className="mt-1 text-sm text-muted">Only you can see your stars.</p>}
+      {touched && starred && (
+        <p className="mt-1 text-sm text-muted">Only you can see your stars.</p>
+      )}
       <ErrorNotice error={error} />
     </div>
   );

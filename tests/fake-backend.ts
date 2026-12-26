@@ -89,7 +89,9 @@ export class World {
 
   /** All the documents in a collection. */
   all<T>(collection: string): T[] {
-    return [...this.data].filter(([key]) => key.startsWith(`${collection}/`)).map(([, v]) => v as T);
+    return [...this.data]
+      .filter(([key]) => key.startsWith(`${collection}/`))
+      .map(([, v]) => v as T);
   }
 
   skip(date: string, uid: string) {
@@ -136,8 +138,9 @@ export function fakeBackend(world: World, uid: string | null): Backend {
           onError(refused());
           return;
         }
-        const value = world.get(collection, id);
-        if (value === last) return;
+        // As with the real thing, a device cannot be sure that something is missing while offline.
+        const value = world.get(collection, id) ?? (navigator.onLine ? null : undefined);
+        if (value === last && last !== undefined) return;
         last = value;
         onValue(value);
       };

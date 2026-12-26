@@ -6,7 +6,7 @@ import { useOnline, useRemembered, useToday } from '../data/hooks.ts';
 import { useSession } from '../data/session.ts';
 import { displayAnswer } from '../lib/answers.ts';
 import { formatDate, monthsBefore } from '../lib/dates.ts';
-import { ALL_CATEGORIES, categoryEmoji, fillPartner } from '../lib/questions.ts';
+import { ALL_CATEGORIES, categoryEmoji, questionInFull } from '../lib/questions.ts';
 import {
   guessRecord,
   matches,
@@ -85,7 +85,7 @@ export function AboutUs() {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const textOf = ({ day, answers }: RevealedDay) =>
     [
-      fillPartner(day.text, partnerName),
+      questionInFull(day, partnerName),
       ...couple.members.map((uid) => displayAnswer(day.type, answers[uid]!.answer, couple)),
     ]
       .join(' ')
@@ -167,7 +167,10 @@ export function AboutUs() {
                 const entries = revealed.filter((r) => r.day.category === code).reverse();
                 if (entries.length === 0) return null;
                 return (
-                  <details key={code} className="rounded-3xl border border-hairline bg-surface px-5">
+                  <details
+                    key={code}
+                    className="rounded-3xl border border-hairline bg-surface px-5"
+                  >
                     <summary className="flex min-h-14 list-none items-center gap-3 font-semibold [&::-webkit-details-marker]:hidden">
                       <span className="text-xl" aria-hidden="true">
                         {categoryEmoji(code)}
@@ -209,7 +212,10 @@ function Guesses({ name, record }: { name: string; record: GuessRecord }) {
       {record.accuracy !== null && (
         <>
           <div className="mt-1 h-2 overflow-hidden rounded-full bg-sunk" aria-hidden="true">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${record.accuracy}%` }} />
+            <div
+              className="h-full rounded-full bg-accent"
+              style={{ width: `${record.accuracy}%` }}
+            />
           </div>
           <p className="mt-1 text-sm text-muted">
             {record['spot-on']} spot on, {record.close} close, {record['not-quite']} not quite
@@ -243,8 +249,10 @@ function Entry({ entry: { day, answers } }: { entry: RevealedDay }) {
   return (
     <>
       <Link to={`/day/${day.date}`} className="block py-1 font-medium wrap-anywhere">
-        {fillPartner(day.text, partnerName)}
-        <span className="block text-sm font-normal text-muted">{formatDate(day.date, 'short')}</span>
+        {questionInFull(day, partnerName)}
+        <span className="block text-sm font-normal text-muted">
+          {formatDate(day.date, 'short')}
+        </span>
       </Link>
       <dl className="mt-1 space-y-1">
         {rows.map(({ name, answer }) => (

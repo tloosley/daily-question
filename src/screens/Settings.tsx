@@ -66,11 +66,13 @@ function Export() {
     <Panel className="space-y-3">
       <h2 className="text-xl">Export</h2>
       <p>
-        A copy of everything you are allowed to read, as a JSON file. It is worth doing now and then,
-        as there is no other backup.
+        A copy of everything you are allowed to read, as a JSON file. It is worth doing now and
+        then, as there is no other backup.
       </p>
       <ErrorNotice error={error} />
-      {!online && <Notice>You are offline. An export needs a connection, so that it is complete.</Notice>}
+      {!online && (
+        <Notice>You are offline. An export needs a connection, so that it is complete.</Notice>
+      )}
       {/* Two steps, because phones only allow sharing straight after a tap. */}
       {contents === null ? (
         <Button
@@ -135,11 +137,15 @@ function SignOut() {
       {asking ? (
         <div role="alert" className="space-y-3">
           <p>
-            This removes saved days and unsent drafts from this device. Answers you have submitted are
-            safe.
+            This removes saved days and unsent drafts from this device. Answers you have submitted
+            are safe.
           </p>
           <div className="flex flex-wrap gap-3">
-            <Button look="primary" disabled={busy} onClick={() => void save(() => backend.signOut())}>
+            <Button
+              look="primary"
+              disabled={busy}
+              onClick={() => void save(() => backend.signOut())}
+            >
               Sign out
             </Button>
             <Button disabled={busy} onClick={() => setAsking(false)}>

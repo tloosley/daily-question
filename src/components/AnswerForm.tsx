@@ -80,7 +80,9 @@ export function AnswerForm({
       </div>
 
       {incomplete && (
-        <Notice urgent>{day.type === 'text' ? 'Write an answer first.' : 'Choose an answer first.'}</Notice>
+        <Notice urgent>
+          {day.type === 'text' ? 'Write an answer first.' : 'Choose an answer first.'}
+        </Notice>
       )}
       {error !== null && existing && isRefused(error) ? (
         <Notice urgent>
@@ -93,8 +95,8 @@ export function AnswerForm({
       )}
       {!online && (
         <Notice>
-          You are offline. Your draft is saved on this device, and you can submit it when you are back
-          online.
+          You are offline. Your draft is saved on this device, and you can submit it when you are
+          back online.
         </Notice>
       )}
 

@@ -79,7 +79,9 @@ function TodaysQuestion({ date }: { date: string }) {
     );
   }
   if (!online) {
-    return <Notice>You are offline. Today’s question will appear when you have a connection.</Notice>;
+    return (
+      <Notice>You are offline. Today’s question will appear when you have a connection.</Notice>
+    );
   }
   return <Loading label="Choosing today’s question" />;
 }

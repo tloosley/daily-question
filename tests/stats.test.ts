@@ -45,7 +45,12 @@ describe('matches and guesses', () => {
     category: 'FAV',
     depth: 1,
   });
-  const answer = (n: number, uid: string, value: string | number, guess?: string | number): Answer => ({
+  const answer = (
+    n: number,
+    uid: string,
+    value: string | number,
+    guess?: string | number,
+  ): Answer => ({
     date: on(n),
     uid,
     answer: value,
@@ -58,7 +63,14 @@ describe('matches and guesses', () => {
     { date: on(3), uid: A, judgement: 'not-quite' },
   ];
   const archive = {
-    days: [day(0, 'pick'), day(1, 'scale'), day(2, 'who'), day(3, 'text'), day(4, 'text'), day(5, 'pick')],
+    days: [
+      day(0, 'pick'),
+      day(1, 'scale'),
+      day(2, 'who'),
+      day(3, 'text'),
+      day(4, 'text'),
+      day(5, 'pick'),
+    ],
     statuses: [],
     answers: [
       ...[answer(0, A, 'Dogs', 'Dogs'), answer(0, B, 'Dogs', 'Cats')], // match; right, wrong

@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { A, B, STRANGER, World } from './fake-backend.ts';
 import { open, setOnline, TODAY } from './helpers.tsx';
 
@@ -51,7 +51,7 @@ describe('today', () => {
     expect(screen.getByText('Sam has not answered yet')).toBeInTheDocument();
   });
 
-  it("says that the partner has answered without asking for what they said", async () => {
+  it('says that the partner has answered without asking for what they said', async () => {
     world.addDay(TODAY);
     world.answer(TODAY, B, 'Freshly cut grass');
     await open(world, A);
@@ -69,7 +69,10 @@ describe('today', () => {
 
     expect(await screen.findByRole('heading', { name: 'Waiting for Sam' })).toHaveFocus();
     expect(screen.getByText('Bacon')).toBeInTheDocument();
-    expect(world.get('answers', `${TODAY}_${A}`)).toMatchObject({ answer: 'Bacon', guess: 'Petrol' });
+    expect(world.get('answers', `${TODAY}_${A}`)).toMatchObject({
+      answer: 'Bacon',
+      guess: 'Petrol',
+    });
 
     act(() => world.answer(TODAY, B, 'Old books'));
     expect(await screen.findByText('Old books')).toBeInTheDocument();
@@ -122,7 +125,9 @@ describe('skipping', () => {
     world.answer(TODAY, A, 'Bacon');
     world.skip(TODAY, B);
     await open(world, A);
-    expect(await screen.findByRole('heading', { name: 'Sam skipped this one' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Sam skipped this one' }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -154,7 +159,9 @@ describe('kinds of question', () => {
     await user.click(within(guess).getByRole('radio', { name: 'Cats' }));
     await user.click(screen.getByRole('button', { name: 'Clear guess' }));
     await user.click(screen.getByRole('button', { name: 'Submit answer' }));
-    await waitFor(() => expect(world.get('answers', `${TODAY}_${A}`)).toMatchObject({ answer: 'Dogs' }));
+    await waitFor(() =>
+      expect(world.get('answers', `${TODAY}_${A}`)).toMatchObject({ answer: 'Dogs' }),
+    );
     expect(world.get('answers', `${TODAY}_${A}`)).not.toHaveProperty('guess');
   });
 
@@ -207,6 +214,16 @@ describe('when things go wrong', () => {
     setOnline(true);
     await user.click(screen.getByRole('button', { name: 'Submit answer' }));
     expect(await screen.findByRole('heading', { name: 'Waiting for Sam' })).toBeInTheDocument();
+  });
+
+  it('can be opened offline, to read the question and draft an answer', async () => {
+    world.addDay(TODAY);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { user } = await open(world, A);
+    await user.type(await screen.findByLabelText('Your answer'), 'Bacon');
+    expect(screen.getByText(/no telling whether Sam has answered/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit answer' })).toBeDisabled();
+    expect(world.reads).not.toContain(`${A} answers/${TODAY}_${B}`);
   });
 
   it('blames the clock if today cannot be created', async () => {

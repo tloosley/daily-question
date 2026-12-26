@@ -88,7 +88,12 @@ const edit = (db: Firestore, date: string, uid: string, extra: object = { answer
   updateDoc(doc(db, 'answers', `${date}_${uid}`), { updatedAt: serverTimestamp(), ...extra });
 
 const react = (db: Firestore, date: string, uid: string, extra: object = { emoji: '😂' }) =>
-  setDoc(doc(db, 'reactions', `${date}_${uid}`), { date, uid, updatedAt: serverTimestamp(), ...extra });
+  setDoc(doc(db, 'reactions', `${date}_${uid}`), {
+    date,
+    uid,
+    updatedAt: serverTimestamp(),
+    ...extra,
+  });
 
 beforeAll(async () => {
   setLogLevel('silent');
@@ -237,7 +242,9 @@ describe('writing answers', () => {
     await assertFails(answer(a, PAST, A, { uid: B }));
     await givenAnswer(PAST, B);
     await assertFails(edit(a, PAST, B));
-    await assertFails(setDoc(doc(a, 'status', `${PAST}_${B}`), { date: PAST, uid: B, state: 'skipped' }));
+    await assertFails(
+      setDoc(doc(a, 'status', `${PAST}_${B}`), { date: PAST, uid: B, state: 'skipped' }),
+    );
   });
 
   it('A can edit until B answers, and add or remove a guess', async () => {
@@ -312,7 +319,8 @@ describe('answers that suit the question', () => {
       await assertFails(answer(a, PAST, A, { answer: good[0], guess: value }));
     }
     await assertSucceeds(answer(a, PAST, A, { answer: good[0], guess: good[1] }));
-    for (const value of good) await assertSucceeds(edit(a, PAST, A, { answer: value, guess: value }));
+    for (const value of good)
+      await assertSucceeds(edit(a, PAST, A, { answer: value, guess: value }));
   });
 });
 
@@ -463,7 +471,14 @@ describe('home-made questions', () => {
     setDoc(doc(db, 'customQuestions', 'one'), { ...mine, ...extra });
   const ask = (db: Firestore, usedOn = TODAY, extra: object = {}) => {
     const batch = writeBatch(db);
-    const day = { ...textDay, questionId: 'CUS-one', text: mine.text, type: 'who', category: 'CUS', depth: null };
+    const day = {
+      ...textDay,
+      questionId: 'CUS-one',
+      text: mine.text,
+      type: 'who',
+      category: 'CUS',
+      depth: null,
+    };
     batch.set(doc(db, 'days', TODAY), { ...day, ...extra });
     batch.update(doc(db, 'customQuestions', 'one'), { usedOn });
     return batch.commit();

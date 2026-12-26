@@ -122,12 +122,17 @@ export function useDay(date: string, live: boolean): DayView {
   const myReaction = useDocument('reactions', revealed ? mineId : null, live, version);
   const theirReaction = useDocument('reactions', revealed ? theirsId : null, live, version);
 
-  // Coming back to a past day shows anything that has changed since. Today is listening already.
+  // Coming back to a past day, or back online, shows anything that has changed since. Today is listening already.
   useEffect(() => {
     if (live) return;
-    return onReturn(() => {
+    const stop = onReturn(() => {
       if (document.visibilityState === 'visible') refresh();
     });
+    window.addEventListener('online', refresh);
+    return () => {
+      stop();
+      window.removeEventListener('online', refresh);
+    };
   }, [live, refresh]);
 
   const all = [day, myStatus, theirStatus, mine, theirs, myReaction, theirReaction];

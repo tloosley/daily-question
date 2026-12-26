@@ -24,7 +24,10 @@ export function revealedDays({ days, answers, reactions }: Archive, couple: Coup
   const reactionById = new Map(reactions.map((r) => [answerId(r.date, r.uid), r]));
   const [a, b] = couple.members;
   return days.flatMap((day) => {
-    const [ofA, ofB] = [answerById.get(answerId(day.date, a)), answerById.get(answerId(day.date, b))];
+    const [ofA, ofB] = [
+      answerById.get(answerId(day.date, a)),
+      answerById.get(answerId(day.date, b)),
+    ];
     if (!ofA || !ofB) return [];
     return {
       day,
@@ -72,7 +75,12 @@ export function guessRecord(
 ): GuessRecord {
   const record = { 'spot-on': 0, close: 0, 'not-quite': 0 };
   for (const { day, answers, reactions } of revealed) {
-    const result = guessResult(day.type, answers[guesser]!, answers[answerer]!, reactions[answerer]);
+    const result = guessResult(
+      day.type,
+      answers[guesser]!,
+      answers[answerer]!,
+      reactions[answerer],
+    );
     if (result) record[result] += 1;
   }
   const scored = record['spot-on'] + record.close + record['not-quite'];

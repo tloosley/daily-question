@@ -28,7 +28,10 @@ describe('the question bank', () => {
 
   it('reads each kind of question', () => {
     expect(find('FAV-01')).toMatchObject({ type: 'text', depth: 1, options: null });
-    expect(find('FAV-15')).toMatchObject({ type: 'who', text: 'Who has the better taste in music?' });
+    expect(find('FAV-15')).toMatchObject({
+      type: 'who',
+      text: 'Who has the better taste in music?',
+    });
     expect(find('FAV-20')).toMatchObject({ type: 'scale' });
     expect(find('FUT-05')).toMatchObject({
       type: 'pick',

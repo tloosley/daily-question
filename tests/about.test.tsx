@@ -91,7 +91,13 @@ describe('writing a question', () => {
   });
 
   it("never shows the partner's unused questions", async () => {
-    world.data.set('custom/one', { id: 'one', authorUid: B, text: 'Surprise?', type: 'text', createdAt: 1 });
+    world.data.set('custom/one', {
+      id: 'one',
+      authorUid: B,
+      text: 'Surprise?',
+      type: 'text',
+      createdAt: 1,
+    });
     await open(world, A, '/settings');
     await screen.findByLabelText('Your question');
     expect(screen.queryByText('Surprise?')).not.toBeInTheDocument();
@@ -111,7 +117,13 @@ describe('settings', () => {
   it('exports everything that person may read, and nothing they may not', async () => {
     world.addDay(ago(4));
     world.answer(ago(4), A, 'Only mine so far');
-    world.data.set('custom/one', { id: 'one', authorUid: B, text: 'Surprise?', type: 'text', createdAt: 1 });
+    world.data.set('custom/one', {
+      id: 'one',
+      authorUid: B,
+      text: 'Surprise?',
+      type: 'text',
+      createdAt: 1,
+    });
     let exported: File | undefined;
     URL.createObjectURL = vi.fn((file: Blob) => {
       exported = file as File;

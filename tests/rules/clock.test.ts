@@ -39,7 +39,9 @@ beforeAll(async () => {
   });
   await env.clearFirestore();
   await env.withSecurityRulesDisabled((context) =>
-    setDoc(doc(asDb(context.firestore()), 'config', 'couple'), { members: [MEMBER, 'uidOfPersonB'] }),
+    setDoc(doc(asDb(context.firestore()), 'config', 'couple'), {
+      members: [MEMBER, 'uidOfPersonB'],
+    }),
   );
   db = asDb(env.authenticatedContext(MEMBER).firestore());
 });

@@ -45,7 +45,9 @@ function Guess({
   return (
     <div className="mt-4 border-t border-hairline pt-3">
       <p className="text-sm text-muted">{intro}</p>
-      <p className="whitespace-pre-wrap wrap-anywhere">{displayAnswer(day.type, guess.guess, couple)}</p>
+      <p className="whitespace-pre-wrap wrap-anywhere">
+        {displayAnswer(day.type, guess.guess, couple)}
+      </p>
       {verdict && <p className="mt-1 font-semibold text-accent">{verdict}</p>}
       {children}
     </div>

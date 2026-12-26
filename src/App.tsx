@@ -89,7 +89,15 @@ function Member({ backend, account }: { backend: Backend; account: Account }) {
 }
 
 /** The app itself, for one of the two members. */
-function Rooms({ backend, account, couple }: { backend: Backend; account: Account; couple: Couple }) {
+function Rooms({
+  backend,
+  account,
+  couple,
+}: {
+  backend: Backend;
+  account: Account;
+  couple: Couple;
+}) {
   const [memory] = useState(() => new Map<string, unknown>());
   const session = useMemo<Session>(() => {
     const [a, b] = couple.members;

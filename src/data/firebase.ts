@@ -269,7 +269,10 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
 
     async createDay(date, couple) {
       requireConnection();
-      const [, homemade] = await Promise.all([syncDays(couple.startDate), getDocsFromServer(customs)]);
+      const [, homemade] = await Promise.all([
+        syncDays(couple.startDate),
+        getDocsFromServer(customs),
+      ]);
       const past = await getDocsFromCache(query(days, where(documentId(), '>=', couple.startDate)));
       const history = past.docs.map((d) => toDay(d.id, d.data())).filter((d) => d.date < date);
 
@@ -279,7 +282,13 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
 
         let available = homemade.docs.map((d) => toCustom(d.id, d.data()));
         for (;;) {
-          const choice = chooseQuestion({ date, couple, history, customs: available, bank: QUESTIONS });
+          const choice = chooseQuestion({
+            date,
+            couple,
+            history,
+            customs: available,
+            bank: QUESTIONS,
+          });
           if (choice.category === CUSTOM) {
             const custom = available.find((q) => customQuestionId(q.id) === choice.questionId)!;
             const customRef = doc(customs, custom.id);
@@ -381,7 +390,13 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
       const add = (docs: { id: string; data: () => DocumentData }[]) =>
         docs.forEach((d) => known.set(d.id, d.data() as Status));
 
-      add((await getDocsFromCache(query(statuses, where('date', '>=', first), where('date', '<=', last)))).docs);
+      add(
+        (
+          await getDocsFromCache(
+            query(statuses, where('date', '>=', first), where('date', '<=', last)),
+          )
+        ).docs,
+      );
       // An answer cannot be taken back, so "answered" never needs checking again.
       const unsure = dates
         .flatMap((date) => uids.map((uid) => answerId(date, uid)))

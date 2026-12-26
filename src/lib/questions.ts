@@ -1,5 +1,6 @@
 import { CATEGORIES } from '../generated/questions.ts';
 import { CUSTOM } from './select.ts';
+import type { QuestionSnapshot } from './types.ts';
 
 const EMOJI: Record<string, string> = {
   FAV: '⭐',
@@ -31,4 +32,13 @@ export function categoryEmoji(code: string): string {
 /** Puts a name in place of `{partner}`. */
 export function fillPartner(text: string, partnerName: string): string {
   return text.replaceAll('{partner}', partnerName);
+}
+
+/** The question on its own, away from its buttons. "Which wins?" needs its two options to make sense. */
+export function questionInFull(
+  question: Pick<QuestionSnapshot, 'text' | 'options'>,
+  partnerName: string,
+): string {
+  const text = fillPartner(question.text, partnerName);
+  return question.options ? `${text} ${question.options.join(' or ')}?` : text;
 }

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { UpdatePrompt } from './components/UpdatePrompt.tsx';
 import { createFirebaseBackend } from './data/firebase.ts';
 import { firebaseConfig } from './firebaseConfig.ts';
 import './index.css';
@@ -18,5 +19,6 @@ followSystemTheme();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App backend={isConfigured ? createFirebaseBackend(config, useEmulators) : null} />
+    <UpdatePrompt />
   </StrictMode>,
 );

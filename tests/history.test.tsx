@@ -166,7 +166,10 @@ describe('after the reveal', () => {
   it('keeps stars private to one person', async () => {
     const first = await open(world, A, `/day/${ago(1)}`);
     await first.user.click(await screen.findByRole('button', { name: /Star this one/ }));
-    expect(await screen.findByRole('button', { name: /Starred/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: /Starred/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     first.unmount();
     await open(world, B, `/day/${ago(1)}`);
     expect(await screen.findByRole('button', { name: /Star this one/ })).toBeInTheDocument();
