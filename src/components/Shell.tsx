@@ -23,6 +23,16 @@ const TABS: { to: string; label: string; icon: ReactNode }[] = [
     ),
   },
   {
+    to: '/about',
+    label: 'About us',
+    icon: (
+      <>
+        <path d="M9.5 15.5H8l-3.5 3v-3.6A3 3 0 0 1 3 12.3V7.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3" />
+        <path d="M14.5 10H18a3 3 0 0 1 3 3v2.5a3 3 0 0 1-1.5 2.6V21l-3-2.5h-2a3 3 0 0 1-3-3V13a3 3 0 0 1 3-3z" />
+      </>
+    ),
+  },
+  {
     to: '/settings',
     label: 'Settings',
     icon: (

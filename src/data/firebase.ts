@@ -17,6 +17,7 @@ import {
   deleteField,
   doc,
   documentId,
+  getDoc,
   getDocFromCache,
   getDocFromServer,
   getDocs,
@@ -67,6 +68,8 @@ const toCustom = (id: string, data: DocumentData) =>
 
 /** The most document IDs Firestore accepts in one query. */
 const MAX_IDS = 30;
+/** How many days of answers to ask for at once. */
+const BATCH = 20;
 
 function chunk<T>(items: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
@@ -94,6 +97,7 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
   const days = collection(db, 'days');
   const customs = collection(db, 'customQuestions');
   const statuses = collection(db, 'status');
+  const reactions = collection(db, 'reactions');
 
   /** Has to finish before anything else touches the database. */
   const ready = (async () => {
@@ -103,13 +107,21 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
     setClearDue(false);
   })().catch(() => undefined);
 
-  /** Saving always needs a connection. Without this check, a transaction would keep retrying. */
+  /**
+   * Saving always needs a connection. This catches the obvious case early. Every save is also a
+   * transaction, because ordinary writes are queued when the connection drops and sent later, after
+   * the person has been told that nothing was saved.
+   */
   function requireConnection() {
     if (!navigator.onLine) throw new OfflineError();
   }
 
+  /** Stops the sign-in screen from flashing up just before the page reloads. */
+  let leaving = false;
+
   /** Empties this device and starts again. The page reloads, so nothing after this runs. */
   async function clearDevice() {
+    leaving = true;
     removeNotes();
     setClearDue(true);
     try {
@@ -119,6 +131,7 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
     } catch {
       // Another tab has it open. It will be cleared the next time the app starts.
     }
+    window.history.replaceState(null, '', window.location.pathname); // Back to Today.
     window.location.reload();
     await new Promise(() => undefined);
   }
@@ -167,6 +180,7 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
       void ready.then(() => {
         if (cancelled) return;
         stop = onAuthStateChanged(auth, (user) => {
+          if (leaving) return;
           const owner = readNotes()?.uid;
           if (user && owner && owner !== user.uid) {
             // Someone else was signed in here, and what they could read is still in the cache.
@@ -189,7 +203,11 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
     sendPasswordReset: (email) => sendPasswordResetEmail(auth, email),
 
     async signOut() {
-      await signOut(auth);
+      leaving = true;
+      await signOut(auth).catch((error: unknown) => {
+        leaving = false;
+        throw error;
+      });
       removeAllDrafts();
       await clearDevice();
     },
@@ -380,6 +398,94 @@ export function createFirebaseBackend(config: FirebaseOptions, useEmulators: boo
 
     async loadStars(uid) {
       return (await getDocs(collection(db, 'stars', uid, 'items'))).docs.map((d) => d.id);
+    },
+
+    async loadRevealed(dates, me, partner, onProgress) {
+      const read = (id: string, from: typeof getDocFromCache) =>
+        from(doc(db, 'answers', id)).then((s) => {
+          const data = s.data();
+          return data ? decode.answers(id, data) : null;
+        });
+      const answers: (Answer | null)[] = [];
+      // In batches, so that a first visit does not send many hundreds of requests at once.
+      for (const [i, some] of chunk(dates, BATCH).entries()) {
+        onProgress?.(i * BATCH);
+        const pairs = await Promise.all(
+          some.map(async (date) => {
+            const ids = [answerId(date, me), answerId(date, partner)];
+            // The partner's answer only ever gets into the cache once both are locked, and the two
+            // are always fetched together. So if it is there, both are, and neither can change.
+            const cached = await read(ids[1]!, getDocFromCache).catch(() => null);
+            const source = cached || !navigator.onLine ? getDocFromCache : getDocFromServer;
+            return Promise.all(
+              ids.map((id) =>
+                read(id, source).catch((error: unknown) => {
+                  if (isOffline(error)) return null;
+                  throw error;
+                }),
+              ),
+            );
+          }),
+        );
+        answers.push(...pairs.filter((pair) => pair.every(Boolean)).flat());
+      }
+      return answers.filter((a) => a !== null);
+    },
+
+    async loadOwn(dates, uid) {
+      const own = await Promise.all(
+        dates.map(async (date) => {
+          const id = answerId(date, uid);
+          const data = (await getDoc(doc(db, 'answers', id))).data();
+          return data ? decode.answers(id, data) : null;
+        }),
+      );
+      return own.filter((a) => a !== null);
+    },
+
+    async loadReactions() {
+      await ifOnline(async () => {
+        const since = readNotes()?.reactions ?? 0;
+        const fresh = await getDocsFromServer(
+          query(reactions, where('updatedAt', '>', Timestamp.fromMillis(since))),
+        );
+        const newest = Math.max(0, ...fresh.docs.map((d) => millis(d.data().updatedAt)));
+        // Steps back a minute, in case two were saved at nearly the same moment.
+        const uid = auth.currentUser?.uid ?? '';
+        if (newest > 0) writeNotes({ ...readNotes(), uid, reactions: newest - 60_000 });
+      });
+      return (await getDocsFromCache(reactions)).docs.map((d) => decode.reactions(d.id, d.data()));
+    },
+
+    async loadQuestions(authorUid) {
+      const mine = await getDocs(query(customs, where('authorUid', '==', authorUid)));
+      return mine.docs
+        .map((d) => toCustom(d.id, d.data({ serverTimestamps: 'estimate' })))
+        .sort((x, y) => y.createdAt - x.createdAt);
+    },
+
+    async addQuestion({ authorUid, text, type, options }) {
+      requireConnection();
+      const ref = doc(customs);
+      await runTransaction(db, async (transaction) => {
+        await transaction.get(ref);
+        transaction.set(ref, {
+          authorUid,
+          text,
+          type,
+          ...(options && { options }),
+          createdAt: serverTimestamp(),
+        });
+      });
+    },
+
+    async deleteQuestion(id) {
+      requireConnection();
+      const ref = doc(customs, id);
+      await runTransaction(db, async (transaction) => {
+        await transaction.get(ref);
+        transaction.delete(ref);
+      });
     },
   };
 }

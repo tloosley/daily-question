@@ -1,4 +1,13 @@
-import type { Answer, AnswerValue, Couple, Day, Reaction, ReactionChange, Status } from '../lib/types.ts';
+import type {
+  Answer,
+  AnswerValue,
+  Couple,
+  CustomQuestion,
+  Day,
+  Reaction,
+  ReactionChange,
+  Status,
+} from '../lib/types.ts';
 
 export interface Account {
   uid: string;
@@ -12,6 +21,8 @@ export interface Documents {
   status: Status;
   reactions: Reaction;
 }
+
+export type NewQuestion = Pick<CustomQuestion, 'authorUid' | 'text' | 'type' | 'options'>;
 
 /**
  * Everything the screens need from Firebase. Keeping it behind an interface means that the screens
@@ -51,6 +62,8 @@ export interface Backend {
   /** Changes part of this person's reaction to a day, leaving the rest as it is. */
   saveReaction(date: string, uid: string, change: ReactionChange): Promise<void>;
   setStar(uid: string, date: string, starred: boolean): Promise<void>;
+  addQuestion(question: NewQuestion): Promise<void>;
+  deleteQuestion(id: string): Promise<void>;
 
   // These read as little as they can: whatever cannot have changed comes from this device. Offline,
   // they return whatever is on this device.
@@ -61,4 +74,16 @@ export interface Backend {
   loadStatuses(dates: string[], uids: string[]): Promise<Status[]>;
   /** The dates this person has starred. */
   loadStars(uid: string): Promise<string[]>;
+  /** Both people's answers, for dates that they have both answered. */
+  loadRevealed(
+    dates: string[],
+    me: string,
+    partner: string,
+    onProgress?: (done: number) => void,
+  ): Promise<Answer[]>;
+  /** This person's own answers, for dates that have not been revealed yet. */
+  loadOwn(dates: string[], uid: string): Promise<Answer[]>;
+  loadReactions(): Promise<Reaction[]>;
+  /** The questions this person has written, newest first. Never the other person's. */
+  loadQuestions(authorUid: string): Promise<CustomQuestion[]>;
 }

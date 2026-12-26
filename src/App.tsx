@@ -7,6 +7,7 @@ import type { Account, Backend } from './data/backend.ts';
 import { SessionContext, type Session } from './data/session.ts';
 import { SetupError } from './lib/couple.ts';
 import type { Couple } from './lib/types.ts';
+import { AboutUs } from './screens/AboutUs.tsx';
 import { History } from './screens/History.tsx';
 import { PastDay } from './screens/PastDay.tsx';
 import { Settings } from './screens/Settings.tsx';
@@ -111,6 +112,7 @@ function Rooms({ backend, account, couple }: { backend: Backend; account: Accoun
             <Route index element={<Today />} />
             <Route path="history" element={<History />} />
             <Route path="day/:date" element={<PastDay />} />
+            <Route path="about" element={<AboutUs />} />
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

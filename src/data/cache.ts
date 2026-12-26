@@ -9,6 +9,8 @@ export interface CacheNotes {
   uid: string;
   /** Every question from one date to another is in the cache. */
   days?: { from: string; to: string };
+  /** Every reaction changed before this moment is in the cache. Milliseconds since the epoch. */
+  reactions?: number;
 }
 
 const KEY = 'cache';

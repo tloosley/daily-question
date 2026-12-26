@@ -2,7 +2,15 @@ import type { Backend, Documents } from '../src/data/backend.ts';
 import { QUESTIONS } from '../src/generated/questions.ts';
 import { answerId } from '../src/lib/answers.ts';
 import { chooseQuestion } from '../src/lib/select.ts';
-import type { AnswerValue, Couple, Day, ReactionChange, Status } from '../src/lib/types.ts';
+import type {
+  AnswerValue,
+  Couple,
+  CustomQuestion,
+  Day,
+  Reaction,
+  ReactionChange,
+  Status,
+} from '../src/lib/types.ts';
 
 export const A = 'uidA';
 export const B = 'uidB';
@@ -166,5 +174,21 @@ export function fakeBackend(world: World, uid: string | null): Backend {
     loadStatuses: (dates) =>
       Promise.resolve(world.all<Status>('status').filter((s) => dates.includes(s.date))),
     loadStars: (who) => Promise.resolve(world.all<string>(`stars/${who}`)),
+    addQuestion: (question) =>
+      save(() => {
+        const id = `q${world.all('custom').length}`;
+        world.data.set(`custom/${id}`, { ...question, id, createdAt: Date.now() });
+      }),
+    deleteQuestion: (id) => save(() => void world.data.delete(`custom/${id}`)),
+    loadQuestions: (author) =>
+      Promise.resolve(world.all<CustomQuestion>('custom').filter((q) => q.authorUid === author)),
+    loadRevealed: (dates, me, partner) => {
+      const ids = dates.flatMap((date) => [answerId(date, me), answerId(date, partner)]);
+      if (!ids.every((id) => mayRead('answers', id))) return Promise.reject(refused());
+      return Promise.resolve(ids.map((id) => world.get('answers', id)!));
+    },
+    loadOwn: (dates, who) =>
+      Promise.resolve(dates.map((date) => world.get('answers', answerId(date, who))!)),
+    loadReactions: () => Promise.resolve(world.all<Reaction>('reactions')),
   };
 }
